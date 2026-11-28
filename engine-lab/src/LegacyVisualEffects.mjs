@@ -684,10 +684,10 @@ export class LegacyVisualEffects {
         hctx.stroke();
         hctx.restore();
       };
-      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.20, "18,105,255");
-      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.19, "24,125,255");
-      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.25, "42,158,255");
-      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.25, "42,158,255");
+      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.38, "18,105,255");
+      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.34, "24,125,255");
+      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.40, "42,158,255");
+      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.40, "42,158,255");
       hctx.save();
       hctx.lineWidth = 1.25;
       hctx.strokeStyle = "rgba(22,112,255,0.075)";
@@ -749,9 +749,9 @@ export class LegacyVisualEffects {
     flareMaterial.disableLighting = true;
     const sourceTexture = isHeadlamp ? this.headlampFlareTexture : this.lampFlareTexture;
     flareMaterial.diffuseTexture = sourceTexture;
-    // The projector texture already contains its blue RGB tint; do not add a
-    // second emissive copy that can wash the cross back toward white.
-    flareMaterial.emissiveTexture = name.startsWith("headlamp-") ? null : sourceTexture;
+    // The projector texture already contains its blue RGB tint. Reuse it as
+    // an emissive pass too, with a matching blue emissive multiplier below.
+    flareMaterial.emissiveTexture = sourceTexture;
     flareMaterial.useAlphaFromDiffuseTexture = true;
     flareMaterial.specularColor = Color3.Black();
     flareMaterial.backFaceCulling = false;
@@ -773,7 +773,8 @@ export class LegacyVisualEffects {
       lampFlareKind: kind,
       lampFlareSource: name
     };
-    const anchorPosition = localCenter.clone().addInPlace(localNormal.clone().scaleInPlace(0.045));
+    const anchorOffset = name.startsWith("headlamp-") ? 0.11 : 0.045;
+    const anchorPosition = localCenter.clone().addInPlace(localNormal.clone().scaleInPlace(anchorOffset));
     const sourceMaterial = name.startsWith("tail-") ? this.tailMaterial : (sourceParent.material ?? null);
     const item = {
       name, plane, sourceParent, sourceMaterial, flareMaterial, anchorPosition, kind, radiusPixels,
@@ -940,11 +941,10 @@ export class LegacyVisualEffects {
             ? new Color3(1, 0.045, 0.085)
             : new Color3(0.82, 0.93, 1.0);
       if (isHeadlamp) {
-        // RGB tint is baked into the canvas. Keep the material neutral and
-        // black-emissive so neither material multiplication nor GlowLayer can
-        // reintroduce a white additive component.
+        // RGB tint is baked into the canvas; the emissive pass is also
+        // strongly blue so boosting the old cross cannot turn it white.
         item.flareMaterial.diffuseColor.set(1, 1, 1);
-        item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
+        item.flareMaterial.emissiveColor.set(0.16, 0.44, 1.0);
       } else {
         item.flareMaterial.diffuseColor.copyFrom(flareColor);
         item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(item.kind === "white" ? 1.10 : 0.88));
@@ -953,7 +953,7 @@ export class LegacyVisualEffects {
 
       item.plane.isVisible = intensity > 0.035;
       item.plane.visibility = isHeadlamp
-        ? clamp(intensity * 0.72, 0, 0.90)
+        ? clamp(intensity * 1.42, 0, 1)
         : clamp(intensity * 1.18, 0, 1);
 
       // Scale in world units so each billboard remains a stable screen-space
@@ -994,9 +994,7 @@ export class LegacyVisualEffects {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && (isHeadlamp
-            ? item.flareMaterial?.emissiveTexture === null
-            : item.flareMaterial?.emissiveTexture === expectedTexture)
+          && item.flareMaterial?.emissiveTexture === expectedTexture
       };
     });
   }
