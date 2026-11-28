@@ -114,7 +114,7 @@ fn drivellaRoadHeadlightEnergy(
   if (distSqL < 10000.0) {
     let distL = sqrt(max(distSqL, 0.000001));
     let toL = deltaL / max(distL, 0.001);
-    let coneL = smoothstep(0.93, 0.985, dot(beamDirection, -toL));
+    let coneL = smoothstep(0.90, 0.985, dot(beamDirection, -toL));
     let rangeL = 1.0 - smoothstep(48.0, 82.0, distL);
     let attenuationL = 1.0 / (1.0 + distSqL * 0.0012);
     let diffuseL = clamp(max(dot(normalize(surfaceNormal), toL), 0.0) * 2.5, 0.0, 1.0);
@@ -123,7 +123,7 @@ fn drivellaRoadHeadlightEnergy(
   if (distSqR < 10000.0) {
     let distR = sqrt(max(distSqR, 0.000001));
     let toR = deltaR / max(distR, 0.001);
-    let coneR = smoothstep(0.93, 0.985, dot(beamDirection, -toR));
+    let coneR = smoothstep(0.90, 0.985, dot(beamDirection, -toR));
     let rangeR = 1.0 - smoothstep(48.0, 82.0, distR);
     let attenuationR = 1.0 / (1.0 + distSqR * 0.0012);
     let diffuseR = clamp(max(dot(normalize(surfaceNormal), toR), 0.0) * 2.5, 0.0, 1.0);
@@ -163,7 +163,7 @@ float drivellaRoadHeadlightEnergy(vec3 surfaceNormal) {
   if (distSqL < 10000.0) {
     float distL = sqrt(max(distSqL, 0.000001));
     vec3 toL = deltaL / max(distL, 0.001);
-    float coneL = smoothstep(0.93, 0.985, dot(beamDirection, -toL));
+    float coneL = smoothstep(0.90, 0.985, dot(beamDirection, -toL));
     float rangeL = 1.0 - smoothstep(48.0, 82.0, distL);
     float attenuationL = 1.0 / (1.0 + distSqL * 0.0012);
     float diffuseL = clamp(max(dot(normalize(surfaceNormal), toL), 0.0) * 2.5, 0.0, 1.0);
@@ -172,7 +172,7 @@ float drivellaRoadHeadlightEnergy(vec3 surfaceNormal) {
   if (distSqR < 10000.0) {
     float distR = sqrt(max(distSqR, 0.000001));
     vec3 toR = deltaR / max(distR, 0.001);
-    float coneR = smoothstep(0.93, 0.985, dot(beamDirection, -toR));
+    float coneR = smoothstep(0.90, 0.985, dot(beamDirection, -toR));
     float rangeR = 1.0 - smoothstep(48.0, 82.0, distR);
     float attenuationR = 1.0 / (1.0 + distR * distR * 0.0012);
     float diffuseR = clamp(max(dot(normalize(surfaceNormal), toR), 0.0) * 2.5, 0.0, 1.0);
@@ -1199,7 +1199,7 @@ export class LegacyVisualEffects {
         const inverseDistance = 1 / distance;
         const dotValue = (direction.x * dx + direction.y * dy + direction.z * dz) * inverseDistance;
         maxForwardDot = Math.max(maxForwardDot, dotValue);
-        const coneT = clamp((dotValue - 0.93) / (0.985 - 0.93), 0, 1);
+        const coneT = clamp((dotValue - 0.90) / (0.985 - 0.90), 0, 1);
         const cone = coneT * coneT * (3 - 2 * coneT);
         const range = 1 - clamp((distance - 48) / (82 - 48), 0, 1);
         const attenuation = 1 / (1 + distanceSquared * 0.0012);
