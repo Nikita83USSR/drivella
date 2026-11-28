@@ -663,8 +663,8 @@ export class LegacyVisualEffects {
       };
       // Bake the saturated blue projector tint into the texture itself. This
       // survives additive blending and the post-process color/tone mapping.
-      drawRadial(126, [[0, 0.46], [0.12, 0.30], [0.34, 0.13], [0.68, 0.045], [1, 0]], "18,92,255");
-      drawRadial(126, [[0, 0.70], [0.11, 0.55], [0.31, 0.34], [0.66, 0.10], [1, 0]], "44,162,255");
+      drawRadial(126, [[0, 0.12], [0.12, 0.08], [0.34, 0.035], [0.68, 0.010], [1, 0]], "18,92,255");
+      drawRadial(126, [[0, 0.18], [0.11, 0.12], [0.31, 0.045], [0.66, 0.012], [1, 0]], "44,162,255");
       const drawProjectorRay = (angle, halfLength, halfWidth, opacity, rgb) => {
         hctx.save();
         hctx.translate(center, center);
@@ -684,10 +684,10 @@ export class LegacyVisualEffects {
         hctx.stroke();
         hctx.restore();
       };
-      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.38, "18,105,255");
-      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.34, "24,125,255");
-      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.40, "42,158,255");
-      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.40, "42,158,255");
+      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.42, "18,105,255");
+      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.38, "24,125,255");
+      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.44, "42,158,255");
+      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.44, "42,158,255");
       hctx.save();
       hctx.lineWidth = 1.25;
       hctx.strokeStyle = "rgba(22,112,255,0.075)";
@@ -749,9 +749,10 @@ export class LegacyVisualEffects {
     flareMaterial.disableLighting = true;
     const sourceTexture = isHeadlamp ? this.headlampFlareTexture : this.lampFlareTexture;
     flareMaterial.diffuseTexture = sourceTexture;
-    // The projector texture already contains its blue RGB tint. Reuse it as
-    // an emissive pass too, with a matching blue emissive multiplier below.
-    flareMaterial.emissiveTexture = sourceTexture;
+    // Keep the headlamp texture as a single diffuse/additive pass. The
+    // projector core itself supplies blue glow; duplicating this broad halo
+    // through emissiveTexture makes it flood the red hood.
+    flareMaterial.emissiveTexture = name.startsWith("headlamp-") ? null : sourceTexture;
     flareMaterial.useAlphaFromDiffuseTexture = true;
     flareMaterial.specularColor = Color3.Black();
     flareMaterial.backFaceCulling = false;
@@ -941,10 +942,10 @@ export class LegacyVisualEffects {
             ? new Color3(1, 0.045, 0.085)
             : new Color3(0.82, 0.93, 1.0);
       if (isHeadlamp) {
-        // RGB tint is baked into the canvas; the emissive pass is also
-        // strongly blue so boosting the old cross cannot turn it white.
+        // RGB tint is baked into the canvas. Keep this flare single-pass:
+        // the projector-core mesh owns the separate blue GlowLayer bloom.
         item.flareMaterial.diffuseColor.set(1, 1, 1);
-        item.flareMaterial.emissiveColor.set(0.16, 0.44, 1.0);
+        item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
       } else {
         item.flareMaterial.diffuseColor.copyFrom(flareColor);
         item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(item.kind === "white" ? 1.10 : 0.88));
@@ -994,7 +995,9 @@ export class LegacyVisualEffects {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && item.flareMaterial?.emissiveTexture === expectedTexture
+          && (isHeadlamp
+            ? item.flareMaterial?.emissiveTexture === null
+            : item.flareMaterial?.emissiveTexture === expectedTexture)
       };
     });
   }
