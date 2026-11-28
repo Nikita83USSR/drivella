@@ -956,20 +956,26 @@ export class LegacyVisualEffects {
   }
 
   getLampFlareAnchorDiagnostics() {
-    return this.lampFlareObjects.map((item) => ({
-      name: item.name,
-      source: item.sourceParent?.name ?? "",
-      sourceResolved: Boolean(item.sourceResolved),
-      position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
-      error: Number((item.anchorError ?? Infinity).toFixed(6)),
-      visible: Boolean(item.plane.isVisible),
-      radiusPixels: item.radiusPixels,
-      intensity: Number((item.intensity ?? 0).toFixed(3)),
-      color: item.flareColor.map((value) => Number(value.toFixed(3))),
-      colorSource: item.sourceMaterial?.name ?? "",
-      textureAttached: item.flareMaterial?.diffuseTexture === this.lampFlareTexture
-        && item.flareMaterial?.emissiveTexture === this.lampFlareTexture
-    }));
+    return this.lampFlareObjects.map((item) => {
+      const expectedTexture = item.name.startsWith("headlamp-")
+        ? (this.headlampFlareTexture ?? this.lampFlareTexture)
+        : this.lampFlareTexture;
+      return {
+        name: item.name,
+        source: item.sourceParent?.name ?? "",
+        sourceResolved: Boolean(item.sourceResolved),
+        position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
+        error: Number((item.anchorError ?? Infinity).toFixed(6)),
+        visible: Boolean(item.plane.isVisible),
+        radiusPixels: item.radiusPixels,
+        intensity: Number((item.intensity ?? 0).toFixed(3)),
+        color: item.flareColor.map((value) => Number(value.toFixed(3))),
+        colorSource: item.sourceMaterial?.name ?? "",
+        textureAttached: Boolean(expectedTexture)
+          && item.flareMaterial?.diffuseTexture === expectedTexture
+          && item.flareMaterial?.emissiveTexture === expectedTexture
+      };
+    });
   }
   createTrackLights() {
     if (!this.roadSamples?.length) return;
