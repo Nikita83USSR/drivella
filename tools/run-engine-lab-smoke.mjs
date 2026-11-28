@@ -218,7 +218,8 @@ try {
   const invalidLampFlareColors = (illuminatedHeadlights?.lampFlareAnchors ?? []).filter((anchor) => {
     const [r, g, b] = anchor.color ?? [];
     if (![r, g, b].every(Number.isFinite) || !anchor.colorSource) return true;
-    if (anchor.name.startsWith("headlamp-") || anchor.name.startsWith("fog-")) return !(b >= g && g >= r);
+    if (anchor.name.startsWith("headlamp-")) return !(b >= 0.95 && g >= 0.30 && g <= 0.60 && r <= 0.15);
+    if (anchor.name.startsWith("fog-")) return !(b >= g && g >= r);
     if (anchor.name.startsWith("front-signal-") || anchor.name.startsWith("rear-signal-")) return !(r > g && g > b);
     if (anchor.name.startsWith("tail-")) return !(r > g * 3 && r > b * 3);
     return true;
