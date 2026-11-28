@@ -866,7 +866,11 @@ export class LegacyVisualEffects {
       headLampPower.set("headlamp-" + (side < 0 ? "left" : "right"),
         this.headlightsEnabled ? clamp(spot.intensity / 2.8, 0, 1) * 1.82 : 0);
     }
-    const fogPower = vehicle.fogLightMeshes?.length ? 0.72 : 0;
+    // The white fog-lamp lenses sit almost directly beside the pop-up
+    // projector cores. Their white starburst planes overlap the blue
+    // projector crosses, so keep the lenses themselves but omit duplicate
+    // fog-lamp flare sprites.
+    const fogPower = 0;
     const signalPower = (side) => {
       const emission = vehicle.turnSignalMaterials?.get?.(side)?.emissiveColor;
       if (!emission) return 0;
