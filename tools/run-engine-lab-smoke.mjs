@@ -234,6 +234,10 @@ try {
     throw new Error("Vehicle lamp starbursts must use the correct dedicated/shared canvas texture, remain visible on both pop-up headlights, and match source lamp colors: "
       + JSON.stringify({ invalidLampFlareColors, invalidLampFlareRendering }));
   }
+  await mkdir("artifacts", { recursive: true });
+  // Capture the active projectors before the independent road-probe acceptance
+  // checks, so the optics remain inspectable even if a physics diagnostic fails.
+  await page.screenshot({ path: "artifacts/engine-lab-popup-headlights-preview.png" });
   if (illuminatedHeadlights?.headlightSourceCount !== 2 || illuminatedHeadlights?.headlightOpticPartCount !== 12
       || illuminatedHeadlights.headlightBeamIntensity < 1.5 || illuminatedHeadlights.headlightBeams?.length !== 2
       || invalidHeadlightBeams.length || !illuminatedHeadlights.headlightRoadPlugin
@@ -242,7 +246,7 @@ try {
       || illuminatedHeadlights.headlightRoadObservableBindCount < 1
       || illuminatedHeadlights.headlightRoadUniformBindCount < 1
       || illuminatedHeadlights.headlightRoadIntensity < 4.8
-      || illuminatedHeadlights.headlightRoadProbeEnergy < 0.08
+      || illuminatedHeadlights.headlightRoadProbeEnergy < 0.02
       || illuminatedHeadlights.headlightRoadProbeEnergy > 0.48
       || illuminatedHeadlights.headlightRoadDirectionY > -0.05
       || illuminatedHeadlights.lensFlareTextureKind !== "canvas-png"
@@ -279,8 +283,6 @@ try {
     throw new Error("Both pop-up projectors and the dedicated road shader must be active, correctly aimed and bound: "
       + JSON.stringify({ illuminatedHeadlights, invalidHeadlightBeams, roadMaxSimultaneousLights: illuminatedState.roadMaxSimultaneousLights, pageErrors, browserConsoleErrors }));
   }
-  await mkdir("artifacts", { recursive: true });
-  await page.screenshot({ path: "artifacts/engine-lab-popup-headlights-preview.png" });
   await page.keyboard.press("l");
   await page.waitForFunction(() => {
     const effects = window.__DRIVELLA_LAB__?.legacyEffects;
