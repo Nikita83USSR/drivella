@@ -171,8 +171,8 @@ try {
         && effects?.rearTurnSignalCount === 2
         && effects?.fogLampCount === 2
         && effects?.glassMeshCount === 1
-        && effects?.headlampGlowMeshCount === 4
-        && effects?.headlampGlowActiveCount === 4
+        && effects?.headlampGlowMeshCount === 2
+        && effects?.headlampGlowActiveCount === 2
         && effects?.vehicleOutlineMeshCount >= 20
         && effects?.vehicleOutlineWidth >= 0.075
         && effects?.lampFlareTextureReady === true
@@ -228,7 +228,7 @@ try {
     || (anchor.name.startsWith("headlamp-") && (!anchor.visible || anchor.intensity <= 0.035))
   );
   if (invalidLampFlareColors.length || invalidLampFlareRendering.length) {
-    throw new Error("Vehicle lamp starbursts must retain their shared canvas texture, remain visible on both pop-up headlights, and match source lamp colors: "
+    throw new Error("Vehicle lamp starbursts must use the correct dedicated/shared canvas texture, remain visible on both pop-up headlights, and match source lamp colors: "
       + JSON.stringify({ invalidLampFlareColors, invalidLampFlareRendering }));
   }
   if (illuminatedHeadlights?.headlightSourceCount !== 2 || illuminatedHeadlights?.headlightOpticPartCount !== 12
@@ -249,8 +249,8 @@ try {
       || illuminatedHeadlights.rearTurnSignalCount !== 2
       || illuminatedHeadlights.fogLampCount !== 2
       || illuminatedHeadlights.glassMeshCount !== 1
-      || illuminatedHeadlights.headlampGlowMeshCount !== 4
-      || illuminatedHeadlights.headlampGlowActiveCount !== 4
+      || illuminatedHeadlights.headlampGlowMeshCount !== 2
+      || illuminatedHeadlights.headlampGlowActiveCount !== 2
       || illuminatedHeadlights.vehicleOutlineMeshCount < 20
       || illuminatedHeadlights.vehicleOutlineWidth < 0.075
       || !illuminatedHeadlights.lampFlareTextureReady
