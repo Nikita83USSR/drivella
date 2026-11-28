@@ -987,7 +987,9 @@ export class LegacyVisualEffects {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && item.flareMaterial?.emissiveTexture === expectedTexture
+          && (item.name.startsWith("headlamp-")
+            ? item.flareMaterial?.emissiveTexture === null
+            : item.flareMaterial?.emissiveTexture === expectedTexture)
       };
     });
   }
