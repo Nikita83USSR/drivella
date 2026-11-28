@@ -134,7 +134,7 @@ fn drivellaRoadHeadlightEnergy(
 `,
         CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
 color = vec4f(
-  color.rgb + vec3f(0.92, 0.96, 1.0) * clamp(drivellaRoadHeadlightEnergy(
+  color.rgb + vec3f(0.36, 0.62, 1.0) * clamp(drivellaRoadHeadlightEnergy(
     fragmentInputs.vPositionW,
     normalW,
     uniforms.drivellaRoadHeadlightPositionL,
@@ -184,7 +184,7 @@ float drivellaRoadHeadlightEnergy(vec3 surfaceNormal) {
 `,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
 #ifdef DRIVELLA_ROAD_HEADLIGHTS
-color.rgb += vec3(0.92, 0.96, 1.0) * clamp(drivellaRoadHeadlightEnergy(normalW) * 0.18, 0.0, 0.48);
+color.rgb += vec3(0.36, 0.62, 1.0) * clamp(drivellaRoadHeadlightEnergy(normalW) * 0.18, 0.0, 0.48);
 #endif
 `
     };
@@ -655,25 +655,26 @@ export class LegacyVisualEffects {
       const hctx = headlampTexture.getContext();
       hctx.clearRect(0, 0, 256, 256);
       const center = 128;
-      const drawRadial = (radius, stops) => {
+      const drawRadial = (radius, stops, rgb) => {
         const gradient = hctx.createRadialGradient(center, center, 0, center, center, radius);
-        for (const [offset, alpha] of stops) gradient.addColorStop(offset, `rgba(255,255,255,${alpha})`);
+        for (const [offset, alpha] of stops) gradient.addColorStop(offset, `rgba(${rgb},${alpha})`);
         hctx.fillStyle = gradient;
         hctx.fillRect(center - radius, center - radius, radius * 2, radius * 2);
       };
-      // These stacked profiles reproduce the two radial quads in the stable shader.
-      drawRadial(126, [[0, 0.46], [0.12, 0.30], [0.34, 0.13], [0.68, 0.045], [1, 0]]);
-      drawRadial(126, [[0, 0.70], [0.11, 0.55], [0.31, 0.34], [0.66, 0.10], [1, 0]]);
-      const drawProjectorRay = (angle, halfLength, halfWidth, opacity) => {
+      // Bake the saturated blue projector tint into the texture itself. This
+      // survives additive blending and the post-process color/tone mapping.
+      drawRadial(126, [[0, 0.46], [0.12, 0.30], [0.34, 0.13], [0.68, 0.045], [1, 0]], "18,92,255");
+      drawRadial(126, [[0, 0.70], [0.11, 0.55], [0.31, 0.34], [0.66, 0.10], [1, 0]], "44,162,255");
+      const drawProjectorRay = (angle, halfLength, halfWidth, opacity, rgb) => {
         hctx.save();
         hctx.translate(center, center);
         hctx.rotate(angle);
         const gradient = hctx.createLinearGradient(-halfLength, 0, halfLength, 0);
-        gradient.addColorStop(0, "rgba(255,255,255,0)");
-        gradient.addColorStop(0.38, `rgba(255,255,255,${opacity * 0.42})`);
-        gradient.addColorStop(0.50, `rgba(255,255,255,${opacity})`);
-        gradient.addColorStop(0.62, `rgba(255,255,255,${opacity * 0.42})`);
-        gradient.addColorStop(1, "rgba(255,255,255,0)");
+        gradient.addColorStop(0, `rgba(${rgb},0)`);
+        gradient.addColorStop(0.38, `rgba(${rgb},${opacity * 0.42})`);
+        gradient.addColorStop(0.50, `rgba(${rgb},${opacity})`);
+        gradient.addColorStop(0.62, `rgba(${rgb},${opacity * 0.42})`);
+        gradient.addColorStop(1, `rgba(${rgb},0)`);
         hctx.strokeStyle = gradient;
         hctx.lineWidth = Math.max(1, halfWidth * 2);
         hctx.lineCap = "round";
@@ -683,17 +684,17 @@ export class LegacyVisualEffects {
         hctx.stroke();
         hctx.restore();
       };
-      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.16);
-      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.16);
-      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.24);
-      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.24);
+      drawProjectorRay(0, 128 * 0.808, 128 * 0.038 / 2.6, 0.20, "18,105,255");
+      drawProjectorRay(Math.PI * 0.5, 128 * 0.442, 128 * 0.032 / 2.6, 0.19, "24,125,255");
+      drawProjectorRay(Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.25, "42,158,255");
+      drawProjectorRay(-Math.PI * 0.25, 128 * 0.300, 128 * 0.027 / 2.6, 0.25, "42,158,255");
       hctx.save();
       hctx.lineWidth = 1.25;
-      hctx.strokeStyle = "rgba(255,255,255,0.055)";
+      hctx.strokeStyle = "rgba(22,112,255,0.075)";
       hctx.beginPath();
       hctx.arc(center, center, 126 * (1.72 / 2.4), 0, Math.PI * 2);
       hctx.stroke();
-      hctx.strokeStyle = "rgba(255,255,255,0.035)";
+      hctx.strokeStyle = "rgba(30,145,255,0.055)";
       hctx.beginPath();
       hctx.arc(center, center, 126 * (2.18 / 2.4), 0, Math.PI * 2);
       hctx.stroke();
@@ -744,7 +745,9 @@ export class LegacyVisualEffects {
       ? (this.headlampFlareTexture ?? this.lampFlareTexture)
       : this.lampFlareTexture;
     flareMaterial.diffuseTexture = sourceTexture;
-    flareMaterial.emissiveTexture = sourceTexture;
+    // The projector texture already contains its blue RGB tint; do not add a
+    // second emissive copy that can wash the cross back toward white.
+    flareMaterial.emissiveTexture = name.startsWith("headlamp-") ? null : sourceTexture;
     flareMaterial.useAlphaFromDiffuseTexture = true;
     flareMaterial.specularColor = Color3.Black();
     flareMaterial.backFaceCulling = false;
@@ -753,6 +756,7 @@ export class LegacyVisualEffects {
     flareMaterial.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
     flareMaterial.disableDepthWrite = true;
     plane.material = flareMaterial;
+    if (name.startsWith("headlamp-") && this.glowLayer) this.glowLayer.addExcludedMesh(plane);
     plane.renderingGroupId = 2;
     plane.isPickable = false;
     plane.alwaysSelectAsActiveMesh = true;
@@ -921,18 +925,28 @@ export class LegacyVisualEffects {
       // Preserve lamp color even when Bloom and additive blending are enabled.
       // Normalizing a hot source and boosting every channel equally can wash amber/red to white.
       const flareColor = item.kind === "headlight"
-        ? new Color3(0.20, 0.54, 1.0)
+        ? new Color3(0.078, 0.36, 1.0)
         : item.kind === "amber"
           ? (itemName.startsWith("rear-signal-") ? new Color3(1, 0.56, 0.16) : new Color3(1, 0.48, 0.10))
           : item.kind === "red"
             ? new Color3(1, 0.045, 0.085)
             : new Color3(0.82, 0.93, 1.0);
-      item.flareMaterial.diffuseColor.copyFrom(flareColor);
-      item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(item.kind === "headlight" ? 0.82 : item.kind === "white" ? 1.10 : 0.88));
+      if (isHeadlamp) {
+        // RGB tint is baked into the canvas. Keep the material neutral and
+        // black-emissive so neither material multiplication nor GlowLayer can
+        // reintroduce a white additive component.
+        item.flareMaterial.diffuseColor.set(1, 1, 1);
+        item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
+      } else {
+        item.flareMaterial.diffuseColor.copyFrom(flareColor);
+        item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(item.kind === "white" ? 1.10 : 0.88));
+      }
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
 
       item.plane.isVisible = intensity > 0.035;
-      item.plane.visibility = clamp(intensity * 1.18, 0, 1);
+      item.plane.visibility = isHeadlamp
+        ? clamp(intensity * 0.72, 0, 0.90)
+        : clamp(intensity * 1.18, 0, 1);
 
       // Scale in world units so each billboard remains a stable screen-space
       // size, while its position is inherited from the real lamp mesh parent.
@@ -1041,8 +1055,8 @@ export class LegacyVisualEffects {
         // parenting a body-space projector point to the root double-transforms its offset.
         spot.position.set(0, 0, 0);
         spot.direction.set(0, -0.75, 0.66);
-        spot.diffuse = new Color3(0.72, 0.86, 1);
-        spot.specular = new Color3(0.72, 0.86, 1);
+        spot.diffuse = new Color3(0.34, 0.60, 1);
+        spot.specular = new Color3(0.18, 0.38, 0.90);
         spot.range = 72;
         spot.intensity = 0;
         this.headlampSpots.push(spot);
@@ -1207,16 +1221,21 @@ export class LegacyVisualEffects {
       0.32 + visibleLensPower * 0.25,
       0.68 + visibleLensPower * 0.32
     );
-    for (const material of this.vehicle?.headlampCoreMaterials ?? []) material.emissiveColor.copyFrom(emissive);
+    for (const material of this.vehicle?.headlampCoreMaterials ?? []) {
+      material.emissiveColor.copyFrom(emissive);
+      // The old pale specular was creating a second near-white hotspot on top
+      // of the colored projector star. Keep the core highlight blue as well.
+      material.specularColor.set(0.035, 0.16, 0.46);
+    }
     for (const mesh of this.headlampGlowMeshes) {
       if (!mesh || mesh.isDisposed?.()) continue;
       if (visibleLensPower > 0.01) {
         mesh.metadata = {
           ...(mesh.metadata ?? {}),
           neonGlowColor: [
-            0.10 + visibleLensPower * 0.15,
-            0.36 + visibleLensPower * 0.22,
-            0.72 + visibleLensPower * 0.28
+            0.025 + visibleLensPower * 0.025,
+            0.13 + visibleLensPower * 0.11,
+            0.62 + visibleLensPower * 0.33
           ]
         };
       } else if (mesh.metadata?.neonGlowColor) {
