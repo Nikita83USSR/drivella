@@ -730,7 +730,13 @@ export class LegacyVisualEffects {
   }
 
   addLampFlare(name, sourceParent, localCenter, localNormal, kind, radiusPixels) {
-    if (!sourceParent || !this.lampFlareTexture || !this.lampFlareMaterials.has(kind)) return null;
+    const isHeadlamp = name.startsWith("headlamp-");
+    if (
+      !sourceParent ||
+      !this.lampFlareTexture ||
+      !this.lampFlareMaterials.has(kind) ||
+      (isHeadlamp && !this.headlampFlareTexture)
+    ) return null;
     const plane = MeshBuilder.CreatePlane("drivella-lamp-star-" + name, { size: 1 }, this.scene);
     // Do not parent a billboard to a rotated lamp mesh: Babylon's billboard
     // transform can shift the child origin. Track its source in world space.
@@ -741,9 +747,7 @@ export class LegacyVisualEffects {
     // per-lamp material and attach the original starburst texture directly.
     const flareMaterial = new StandardMaterial("drivella-lamp-flare-" + name, this.scene);
     flareMaterial.disableLighting = true;
-    const sourceTexture = name.startsWith("headlamp-")
-      ? (this.headlampFlareTexture ?? this.lampFlareTexture)
-      : this.lampFlareTexture;
+    const sourceTexture = isHeadlamp ? this.headlampFlareTexture : this.lampFlareTexture;
     flareMaterial.diffuseTexture = sourceTexture;
     // The projector texture already contains its blue RGB tint; do not add a
     // second emissive copy that can wash the cross back toward white.
@@ -975,9 +979,8 @@ export class LegacyVisualEffects {
 
   getLampFlareAnchorDiagnostics() {
     return this.lampFlareObjects.map((item) => {
-      const expectedTexture = item.name.startsWith("headlamp-")
-        ? (this.headlampFlareTexture ?? this.lampFlareTexture)
-        : this.lampFlareTexture;
+      const isHeadlamp = item.name.startsWith("headlamp-");
+      const expectedTexture = isHeadlamp ? this.headlampFlareTexture : this.lampFlareTexture;
       return {
         name: item.name,
         source: item.sourceParent?.name ?? "",
@@ -991,7 +994,7 @@ export class LegacyVisualEffects {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && (item.name.startsWith("headlamp-")
+          && (isHeadlamp
             ? item.flareMaterial?.emissiveTexture === null
             : item.flareMaterial?.emissiveTexture === expectedTexture)
       };
@@ -1222,16 +1225,18 @@ export class LegacyVisualEffects {
     this.headlightRoadPower = beamPower * 5.5;
     for (const light of this.headlampSpots) light.intensity = 2.8 * beamPower;
     // The old renderer kept the glass dark and lit only the small projector core.
+    // Saturated blue projector core: keep red/green restrained so HDR and
+    // GlowLayer do not wash the headlamp toward white.
     const emissive = new Color3(
-      0.10 + visibleLensPower * 0.16,
-      0.32 + visibleLensPower * 0.25,
-      0.68 + visibleLensPower * 0.32
+      0.008 + visibleLensPower * 0.018,
+      0.035 + visibleLensPower * 0.085,
+      0.24 + visibleLensPower * 0.64
     );
     for (const material of this.vehicle?.headlampCoreMaterials ?? []) {
       material.emissiveColor.copyFrom(emissive);
       // The old pale specular was creating a second near-white hotspot on top
       // of the colored projector star. Keep the core highlight blue as well.
-      material.specularColor.set(0.035, 0.16, 0.46);
+      material.specularColor.set(0.004, 0.026, 0.17);
     }
     for (const mesh of this.headlampGlowMeshes) {
       if (!mesh || mesh.isDisposed?.()) continue;
@@ -1239,9 +1244,9 @@ export class LegacyVisualEffects {
         mesh.metadata = {
           ...(mesh.metadata ?? {}),
           neonGlowColor: [
-            0.025 + visibleLensPower * 0.025,
-            0.13 + visibleLensPower * 0.11,
-            0.62 + visibleLensPower * 0.33
+            0.004 + visibleLensPower * 0.012,
+            0.035 + visibleLensPower * 0.075,
+            0.42 + visibleLensPower * 0.62
           ]
         };
       } else if (mesh.metadata?.neonGlowColor) {
@@ -1465,6 +1470,14 @@ export class LegacyVisualEffects {
       lensFlareTexturesReady: this.lensFlareSystems.flatMap((system) => system.lensFlares)
         .every((flare) => Boolean(flare.texture?.isReady?.())),
       lampFlareTextureReady: Boolean(this.lampFlareTexture?.isReady?.()),
+      headlampFlareTextureReady: Boolean(this.headlampFlareTexture?.isReady?.()),
+      headlampCoreEmissive: (this.vehicle?.headlampCoreMaterials ?? []).map((material) => [
+        material.emissiveColor.r, material.emissiveColor.g, material.emissiveColor.b
+      ]),
+      headlampCoreSpecular: (this.vehicle?.headlampCoreMaterials ?? []).map((material) => [
+        material.specularColor.r, material.specularColor.g, material.specularColor.b
+      ]),
+      headlampGlowColors: this.headlampGlowMeshes.map((mesh) => mesh.metadata?.neonGlowColor ?? null),
       lampFlareSpriteCount: this.lampFlareObjects.length,
       lampFlareSourceCount: this.lampFlareSourceCount,
       lampFlareTargetCount: this.lampFlareTargetCount,

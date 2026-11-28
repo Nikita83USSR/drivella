@@ -176,6 +176,7 @@ try {
         && effects?.vehicleOutlineMeshCount >= 20
         && effects?.vehicleOutlineWidth >= 0.075
         && effects?.lampFlareTextureReady === true
+        && effects?.headlampFlareTextureReady === true
         && effects?.lampFlareSpriteCount === 10
         && effects?.lampFlareAnchoringMaxError < 0.001
         && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001) === true
@@ -230,9 +231,26 @@ try {
     !anchor.textureAttached
     || (anchor.name.startsWith("headlamp-") && (!anchor.visible || anchor.intensity <= 0.035))
   );
-  if (invalidLampFlareColors.length || invalidLampFlareRendering.length) {
-    throw new Error("Vehicle lamp starbursts must use the correct dedicated/shared canvas texture, remain visible on both pop-up headlights, and match source lamp colors: "
-      + JSON.stringify({ invalidLampFlareColors, invalidLampFlareRendering }));
+  const invalidHeadlampCoreColors = (illuminatedHeadlights?.headlampCoreEmissive ?? []).filter(([r, g, b]) =>
+    !(b >= 0.78 && g <= 0.15 && r <= 0.04 && b > g * 5 && g > r * 2)
+  );
+  const invalidHeadlampSpecularColors = (illuminatedHeadlights?.headlampCoreSpecular ?? []).filter(([r, g, b]) =>
+    !(b >= 0.14 && g <= 0.04 && r <= 0.008 && b > g * 3 && g > r * 2)
+  );
+  const invalidHeadlampGlowColors = (illuminatedHeadlights?.headlampGlowColors ?? []).filter((color) =>
+    !Array.isArray(color) || color.length !== 3
+      || !(color[2] >= 0.90 && color[1] <= 0.12 && color[0] <= 0.02 && color[2] > color[1] * 6)
+  );
+  if (invalidLampFlareColors.length || invalidLampFlareRendering.length
+      || invalidHeadlampCoreColors.length || invalidHeadlampSpecularColors.length
+      || invalidHeadlampGlowColors.length || illuminatedHeadlights?.headlampGlowColors?.length !== 2
+      || illuminatedHeadlights?.headlampFlareTextureReady !== true) {
+    throw new Error("Vehicle lamp starbursts/core/glow must preserve the correct saturated lamp colors: "
+      + JSON.stringify({
+        invalidLampFlareColors, invalidLampFlareRendering,
+        invalidHeadlampCoreColors, invalidHeadlampSpecularColors, invalidHeadlampGlowColors,
+        headlampFlareTextureReady: illuminatedHeadlights?.headlampFlareTextureReady
+      }));
   }
   await mkdir("artifacts", { recursive: true });
   // Capture the active projectors before the independent road-probe acceptance
