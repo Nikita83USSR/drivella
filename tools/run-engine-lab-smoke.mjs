@@ -286,6 +286,23 @@ try {
   // Capture the active projectors before the independent road-probe acceptance
   // checks, so the optics remain inspectable even if a physics diagnostic fails.
   await page.screenshot({ path: "artifacts/engine-lab-popup-headlights-preview.png" });
+
+  // A/B isolate the diffraction post-process from all other blue lamp glow.
+  await page.locator("#fxToggle").click();
+  await page.locator('[data-effect="lensFlares"]').uncheck();
+  await page.locator("#fxToggle").click();
+  await page.waitForFunction(() => {
+    const effects = window.__DRIVELLA_LAB__?.legacyEffects;
+    return effects?.lensFlares === false && effects?.lampDiffractionSourceCount === 0;
+  }, null, { timeout: 5000 });
+  await page.screenshot({ path: "artifacts/engine-lab-lamp-flares-disabled.png" });
+  await page.locator("#fxToggle").click();
+  await page.locator('[data-effect="lensFlares"]').check();
+  await page.locator("#fxToggle").click();
+  await page.waitForFunction(() => {
+    const effects = window.__DRIVELLA_LAB__?.legacyEffects;
+    return effects?.lensFlares === true && effects?.lampDiffractionSourceCount >= 4;
+  }, null, { timeout: 5000 });
   if (illuminatedHeadlights?.headlightSourceCount !== 2 || illuminatedHeadlights?.headlightOpticPartCount !== 12
       || illuminatedHeadlights.headlightBeamIntensity < 1.5 || illuminatedHeadlights.headlightBeams?.length !== 2
       || invalidHeadlightBeams.length || !illuminatedHeadlights.headlightRoadPlugin
