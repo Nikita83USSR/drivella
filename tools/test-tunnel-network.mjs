@@ -107,7 +107,7 @@ assert.match(tunnelMeshBlock, /\{\s*neonize:\s*false\s*\}/,
 assert.match(tunnelMeshBlock, /environmentNeonGlow\.addExcludedMesh\(tunnelMesh\)/,
   "Tunnel lining must be excluded from the global neon glow wash.");
 const tunnelSource = await readFile(new URL("../engine-lab/src/TunnelNetwork.mjs", import.meta.url), "utf8");
-assert.match(tunnelSource, /TUNNEL_PORTAL_RADIUS = 14\.4/,
+assert.match(tunnelSource, /TUNNEL_PORTAL_RADIUS = 15\.2/,
   "The outer portal face must span the terrain aperture rather than leaving a transparent perimeter slit.");
 assert.match(tunnelSource, /sample\.cover \?\? TUNNEL_CLEAR_HEIGHT \+ 1\) \+ 0\.08/,
   "The portal outer arch must overlap the natural roof slightly to close the top seam.");
