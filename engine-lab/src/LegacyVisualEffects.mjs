@@ -32,6 +32,25 @@ import { SelectionOutlineLayer } from "@babylonjs/core/Layers/selectionOutlineLa
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+const toonInnerOutlineMeshNames = new Set([
+  "countach-bodyPaint",
+  "countach-bodyPlastic",
+  "countach-bodyBlack",
+  "countach-bodyMetal",
+  "countach-sideMirror_bodyPlastic",
+  "countach-glass"
+]);
+
+// Only the large body meshes receive crease ink. Small headlamp mounting
+// details are deliberately excluded so their hidden undersides do not become
+// decorative panel outlines.
+const toonCreaseMeshNames = new Set([
+  "countach-bodyPaint",
+  "countach-bodyPlastic",
+  "countach-bodyBlack",
+  "countach-bodyMetal"
+]);
+
 class RoadHeadlightMaterialPlugin extends MaterialPluginBase {
   constructor(material, getState) {
     super(material, "DrivellaRoadHeadlights", 150, { DRIVELLA_ROAD_HEADLIGHTS: false });
@@ -1398,19 +1417,26 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     mesh.renderOutline = !this.vehicleOutlineLayer && this.outlinesEnabled;
     mesh.outlineWidth = 0.14;
     this.outlineMeshes.add(mesh);
-    const innerPanelNames = new Set([
-      "countach-bodyPaint",
-      "countach-bodyPlastic",
-      "countach-bodyBlack",
-      "countach-bodyMetal",
-      "countach-sideMirror_bodyPlastic",
-      "countach-frontDetail_detailRed",
-      "countach-frontDetail_bodyPlastic"
-    ]);
-    if (innerPanelNames.has(mesh.name)) {
+    if (toonInnerOutlineMeshNames.has(mesh.name)) {
       this.outlineInnerSelectionMeshes.push(mesh);
       if (this.vehicleInnerOutlineLayer && this.outlinesEnabled) {
         this.vehicleInnerOutlineLayer.addSelection(mesh);
+      }
+    }
+
+    // The silhouette layer draws the whole car as one clean outer contour.
+    // These selective geometry creases add only the sharper internal body
+    // folds, without outlining every triangle or the pop-up lamp brackets.
+    if (toonCreaseMeshNames.has(mesh.name)) {
+      try {
+        if (!mesh.edgesRenderer) mesh.enableEdgesRendering(0.92, false);
+        if (mesh.edgesRenderer) {
+          mesh.edgesRenderer.edgesColor = new Color4(0.004, 0.005, 0.008, 1);
+          mesh.edgesRenderer.edgesWidth = 1.55;
+          mesh.edgesRenderer.isEnabled = this.outlinesEnabled;
+        }
+      } catch (error) {
+        this.recordError("toon crease edge renderer: " + mesh.name, error);
       }
     }
   }
@@ -1639,6 +1665,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         for (const mesh of this.outlineMeshes) {
           if (!mesh.isDisposed?.()) {
             mesh.renderOutline = !this.vehicleOutlineLayer && value;
+            if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = value;
             mesh.outlineColor = Color3.Black();
             mesh.outlineWidth = 0.14;
           }
@@ -1803,6 +1830,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
       vehicleInnerOutlineLayerReady: Boolean(this.vehicleInnerOutlineLayer),
       vehicleInnerOutlineMeshCount: this.outlineInnerSelectionMeshes.length,
+      vehicleInnerOutlineMeshNames: this.outlineInnerSelectionMeshes.map((mesh) => mesh.name).sort(),
       vehicleInnerOutlineWidth: this.vehicleInnerOutlineLayer?.outlineThickness ?? 0,
       vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
       vehicleOutlineColor: this.vehicleOutlineLayer?.outlineColor
@@ -1815,6 +1843,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             ]
           : null,
       vehicleOutlineEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).length,
+      vehicleOutlineEdgeMeshNames: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).map((mesh) => mesh.name).sort(),
       vehicleOutlineEdgeWidth: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesWidth ?? 0,
       vehicleOutlineEdgeColor: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesColor
         ? [
