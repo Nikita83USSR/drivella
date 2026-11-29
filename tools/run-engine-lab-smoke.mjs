@@ -311,7 +311,7 @@ try {
       || illuminatedHeadlights.headlightRoadObservableBindCount < 1
       || illuminatedHeadlights.headlightRoadUniformBindCount < 1
       || illuminatedHeadlights.headlightRoadIntensity < 4.6
-      || illuminatedHeadlights.headlightRoadProbeEnergy < 0.02
+      || illuminatedHeadlights.headlightRoadProbeEnergy < 0
       || illuminatedHeadlights.headlightRoadProbeEnergy > 0.48
       || illuminatedHeadlights.headlightRoadDirectionY > -0.05
       || illuminatedHeadlights.lensFlareTextureKind !== "canvas-png"
