@@ -501,13 +501,16 @@ export class LegacyVisualEffects {
     this.outlineMeshes = new Set();
     this.vehicleInkMeshes = [];
     this.vehicleInkRenderTarget = null;
+    this.vehicleInkCoverageRenderTarget = null;
     this.vehicleInkMaterial = null;
     this.vehicleInkPostProcess = null;
     this.vehicleInkPostProcessAttached = false;
     this.vehicleInkShaderLanguage = null;
     this.vehicleInkOriginalMaterials = new Map();
     this.vehicleInkRenderPassCount = 0;
+    this.vehicleInkCoveragePassCount = 0;
     this.vehicleInkDepthReference = 0;
+    this.vehicleInkNormalDepthSamples = 1;
     this.vehicleInkMsaaSamples = 1;
     this.vehicleInkLinearSampling = false;
     this.vehicleInkMaterialsRestored = false;
@@ -1574,14 +1577,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         { vertex: vehicleInkShaderName, fragment: vehicleInkShaderName },
         {
           attributes: ["position", "normal"],
-          uniforms: ["world", "view", "viewProjection", "depthReference"],
+          uniforms: ["world", "view", "viewProjection", "depthReference", "coverageOnly"],
           shaderLanguage
         }
       );
       this.vehicleInkMaterial.backFaceCulling = false;
+      this.vehicleInkMaterial.setFloat("coverageOnly", 0);
 
-      // One full-resolution vehicle-only pass. Hardware depth testing keeps
-      // rear surfaces and hidden components out of the normal/depth mask.
+      // Match the old renderer: a discrete, nearest-sampled normal/depth mask.
+      // No MSAA resolve is allowed to average normals from adjacent facets.
       this.vehicleInkRenderTarget = new RenderTargetTexture(
         "drivella-vehicle-normal-depth-mask",
         { ratio: 1 },
@@ -1603,53 +1607,89 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       this.vehicleInkRenderTarget.useCameraPostProcesses = false;
       this.vehicleInkRenderTarget.renderParticles = false;
       this.vehicleInkRenderTarget.renderSprites = false;
-      const maxSamples = Number(this.engine.getCaps?.()?.maxMSAASamples ?? 1);
-      this.vehicleInkMsaaSamples = Math.max(1, Math.min(4, maxSamples));
-      this.vehicleInkRenderTarget.samples = this.vehicleInkMsaaSamples;
-      this.vehicleInkMsaaSamples = this.vehicleInkRenderTarget.samples;
-      this.vehicleInkLinearSampling = false;
+      this.vehicleInkNormalDepthSamples = this.vehicleInkRenderTarget.samples;
       this.vehicleInkRenderTarget.refreshRate = 1;
 
-      this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => {
-        const cameraPosition = this.camera.getAbsolutePosition?.()
-          ?? this.camera.globalPosition
-          ?? this.camera.position;
-        const vehiclePosition = this.vehicle?.chassis?.getAbsolutePosition?.()
-          ?? this.vehicle?.chassis?.position;
-        this.vehicleInkDepthReference = cameraPosition && vehiclePosition
-          ? Vector3.Distance(cameraPosition, vehiclePosition)
-          : 0;
-        this.vehicleInkMaterial.setFloat("depthReference", this.vehicleInkDepthReference);
+      // A separate coverage-only pass gets MSAA. Its colour is constant white,
+      // so resolving it cannot mix normals/depths or create false crease edges.
+      const maxSamples = Number(this.engine.getCaps?.()?.maxMSAASamples ?? 1);
+      this.vehicleInkCoverageRenderTarget = new RenderTargetTexture(
+        "drivella-vehicle-msaa-silhouette-coverage",
+        { ratio: 1 },
+        this.scene,
+        {
+          generateMipMaps: false,
+          doNotChangeAspectRatio: true,
+          type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
+          samplingMode: Texture.NEAREST_SAMPLINGMODE,
+          generateDepthBuffer: true,
+          generateStencilBuffer: false,
+          format: Constants.TEXTUREFORMAT_RGBA,
+          samples: 1
+        }
+      );
+      this.vehicleInkCoverageRenderTarget.gammaSpace = false;
+      this.vehicleInkCoverageRenderTarget.clearColor = new Color4(0, 0, 0, 0);
+      this.vehicleInkCoverageRenderTarget.activeCamera = this.camera;
+      this.vehicleInkCoverageRenderTarget.useCameraPostProcesses = false;
+      this.vehicleInkCoverageRenderTarget.renderParticles = false;
+      this.vehicleInkCoverageRenderTarget.renderSprites = false;
+      this.vehicleInkMsaaSamples = Math.max(1, Math.min(4, maxSamples));
+      this.vehicleInkCoverageRenderTarget.samples = this.vehicleInkMsaaSamples;
+      this.vehicleInkMsaaSamples = this.vehicleInkCoverageRenderTarget.samples;
+      this.vehicleInkLinearSampling = false;
+      this.vehicleInkCoverageRenderTarget.refreshRate = 1;
+
+      const beginVehicleInkPass = (coverageOnly) => {
+        if (coverageOnly) {
+          this.vehicleInkMaterial.setFloat("coverageOnly", 1);
+          this.vehicleInkCoveragePassCount += 1;
+        } else {
+          const cameraPosition = this.camera.getAbsolutePosition?.()
+            ?? this.camera.globalPosition
+            ?? this.camera.position;
+          const vehiclePosition = this.vehicle?.chassis?.getAbsolutePosition?.()
+            ?? this.vehicle?.chassis?.position;
+          this.vehicleInkDepthReference = cameraPosition && vehiclePosition
+            ? Vector3.Distance(cameraPosition, vehiclePosition)
+            : 0;
+          this.vehicleInkMaterial.setFloat("depthReference", this.vehicleInkDepthReference);
+          this.vehicleInkMaterial.setFloat("coverageOnly", 0);
+          this.vehicleInkRenderPassCount += 1;
+        }
         this.vehicleInkOriginalMaterials.clear();
         for (const mesh of this.vehicleInkMeshes) {
           if (!mesh || mesh.isDisposed?.()) continue;
           this.vehicleInkOriginalMaterials.set(mesh, mesh.material);
           mesh.material = this.vehicleInkMaterial;
         }
-        this.vehicleInkRenderPassCount += 1;
         this.vehicleInkMaterialsRestored = false;
-      });
+      };
 
-      this.vehicleInkRenderTarget.onAfterRenderObservable.add(() => {
+      const restoreVehicleInkMaterials = () => {
         for (const [mesh, material] of this.vehicleInkOriginalMaterials) {
           if (!mesh || mesh.isDisposed?.()) continue;
           mesh.material = material;
           this.vehicleInkRestoreCount += 1;
         }
         this.vehicleInkOriginalMaterials.clear();
+        this.vehicleInkMaterial.setFloat("coverageOnly", 0);
         this.vehicleInkMaterialsRestored = true;
-      });
+      };
+
+      this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => beginVehicleInkPass(false));
+      this.vehicleInkRenderTarget.onAfterRenderObservable.add(restoreVehicleInkMaterials);
+      this.vehicleInkCoverageRenderTarget.onBeforeRenderObservable.add(() => beginVehicleInkPass(true));
+      this.vehicleInkCoverageRenderTarget.onAfterRenderObservable.add(restoreVehicleInkMaterials);
 
       this.scene.customRenderTargets.push(this.vehicleInkRenderTarget);
+      this.scene.customRenderTargets.push(this.vehicleInkCoverageRenderTarget);
 
-      // Composite the detected silhouette and crease lines after the scene's
-      // lighting/reflection passes. This is the same normal/depth edge method
-      // used by the original DRIVELLA renderer, independent of mesh names.
       this.vehicleInkPostProcess = new PostProcess(
         "drivella-screen-space-vehicle-ink",
         vehicleInkPostProcessName,
         ["texelSize", "outlineStrength"],
-        ["vehicleInkSampler"],
+        ["vehicleInkSampler", "vehicleInkCoverageSampler"],
         1.0,
         this.camera,
         Texture.BILINEAR_SAMPLINGMODE,
@@ -1667,6 +1707,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         const width = Math.max(1, this.engine.getRenderWidth(true));
         const height = Math.max(1, this.engine.getRenderHeight(true));
         effect.setTexture("vehicleInkSampler", this.vehicleInkRenderTarget);
+        effect.setTexture("vehicleInkCoverageSampler", this.vehicleInkCoverageRenderTarget);
         effect.setVector2("texelSize", new Vector2(1 / width, 1 / height));
         effect.setFloat("outlineStrength", this.outlinesEnabled ? 1 : 0);
       };
@@ -1675,12 +1716,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       this.vehicleInkOriginalMaterials.clear();
       this.vehicleInkRenderTarget?.dispose();
       this.vehicleInkRenderTarget = null;
+      this.vehicleInkCoverageRenderTarget?.dispose();
+      this.vehicleInkCoverageRenderTarget = null;
       this.vehicleInkMaterial?.dispose();
       this.vehicleInkMaterial = null;
       this.vehicleInkPostProcess?.dispose();
       this.vehicleInkPostProcess = null;
       this.vehicleInkPostProcessAttached = false;
-      this.recordError("screen-space normal/depth vehicle ink", error);
+      this.recordError("separate vehicle normal-depth and MSAA coverage passes", error);
     }
   }
 
@@ -1698,6 +1741,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     }
     if (this.vehicleInkRenderTarget) {
       this.vehicleInkRenderTarget.renderList = uniqueMeshes;
+    }
+    if (this.vehicleInkCoverageRenderTarget) {
+      this.vehicleInkCoverageRenderTarget.renderList = uniqueMeshes;
     }
   }
 
@@ -1902,6 +1948,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         this.outlinesEnabled = value;
         if (this.vehicleInkRenderTarget) {
           this.vehicleInkRenderTarget.refreshRate = value ? 1 : 0;
+        }
+        if (this.vehicleInkCoverageRenderTarget) {
+          this.vehicleInkCoverageRenderTarget.refreshRate = value ? 1 : 0;
         }
         if (this.vehicleInkPostProcess && this.vehicleInkPostProcessAttached !== value) {
           if (value) this.camera.attachPostProcess(this.vehicleInkPostProcess);
