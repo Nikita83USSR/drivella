@@ -191,6 +191,38 @@ for (const tunnel of tunnels) {
     assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ) - roadProfileHeightAt(shoulderX, shoulderZ)) < 0.01,
       `${tunnel.id} road shoulders must also be clear of mountain terrain`);
   }
+
+  // Verify the entrance, exit and both extended excavation tails, not only
+  // the tunnel midpoint. The 4 m terrain mesh must not leave a mountain lip
+  // across either portal.
+  assert.ok(tunnel.cutPath.length >= tunnel.path.length + 12,
+    `${tunnel.id} terrain cut must extend six route samples beyond both portals`);
+  const cutProbeIndices = [
+    0, 5, 6,
+    Math.floor(tunnel.cutPath.length * 0.5),
+    tunnel.cutPath.length - 7,
+    tunnel.cutPath.length - 1
+  ];
+  for (const probeIndex of new Set(cutProbeIndices)) {
+    const cutSample = tunnel.cutPath[probeIndex];
+    assert.ok(isInsideTunnelCorridor(cutSample.x, cutSample.z),
+      `${tunnel.id} extended cut path must be spatially registered at each portal`);
+    assert.ok(Math.abs(terrainHeight(cutSample.x, cutSample.z)
+      - roadProfileHeightAt(cutSample.x, cutSample.z)) < 0.01,
+    `${tunnel.id} centreline must remain excavated through both portal extensions`);
+    for (const side of [-1, 1]) {
+      const shoulderX = cutSample.x + cutSample.normalX * ROAD_HALF_WIDTH * side;
+      const shoulderZ = cutSample.z + cutSample.normalZ * ROAD_HALF_WIDTH * side;
+      assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ)
+        - roadProfileHeightAt(shoulderX, shoulderZ)) < 0.01,
+      `${tunnel.id} portal extension shoulders must remain open`);
+    }
+  }
+
+  const distantX = sample.x + sample.normalX * 24;
+  const distantZ = sample.z + sample.normalZ * 24;
+  assert.ok(Math.abs(terrainHeight(distantX, distantZ) - rawTerrainHeight(distantX, distantZ)) < 0.01,
+    `${tunnel.id} wide portal excavation must preserve distant natural terrain`);
 }
 for (const key of roadStats.chunkKeys) {
   const [x, z] = key.split(":").map(Number);
