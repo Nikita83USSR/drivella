@@ -119,6 +119,17 @@ try {
     throw new Error("Havok did not initialize. Diagnostic: " + JSON.stringify(diagnostic) + " · pageErrors=" + JSON.stringify(pageErrors) + " · " + String(error));
   }
   try {
+    await page.waitForFunction(() => window.__DRIVELLA_LAB__?.musicTrackNumbers?.length >= 1,
+      null, { timeout: 15000 });
+  } catch (error) {
+    throw new Error("Numbered music discovery did not complete: "
+      + JSON.stringify(await page.evaluate(() => ({
+        count: window.__DRIVELLA_LAB__?.musicTrackCount,
+        numbers: window.__DRIVELLA_LAB__?.musicTrackNumbers
+      }))) + " · " + String(error));
+  }
+
+  try {
     await page.waitForFunction(() =>
       window.__DRIVELLA_LAB__?.vehicleReady === true
       && window.__DRIVELLA_LAB__?.vehicleWheelContacts === 4
@@ -500,6 +511,17 @@ try {
 
   const state = await page.evaluate(() => ({
     cameraKeyboardEnabled: window.__DRIVELLA_LAB__.cameraKeyboardEnabled,
+    cameraMode: window.__DRIVELLA_LAB__.cameraMode,
+    cameraModeLabel: window.__DRIVELLA_LAB__.cameraModeLabel,
+    cameraDebugMode: window.__DRIVELLA_LAB__.cameraDebugMode,
+    cameraFollowReady: window.__DRIVELLA_LAB__.cameraFollowReady,
+    audioReady: window.__DRIVELLA_LAB__.audioReady,
+    audioContextState: window.__DRIVELLA_LAB__.audioContextState,
+    musicTrackCount: window.__DRIVELLA_LAB__.musicTrackCount,
+    musicTrackNumbers: window.__DRIVELLA_LAB__.musicTrackNumbers,
+    currentMusicTrack: window.__DRIVELLA_LAB__.currentMusicTrack,
+    musicEnabled: window.__DRIVELLA_LAB__.musicEnabled,
+    sfxEnabled: window.__DRIVELLA_LAB__.sfxEnabled,
     neonGlowReady: window.__DRIVELLA_LAB__.neonGlowReady,
     terrainGridChunks: window.__DRIVELLA_LAB__.terrainGridChunks,
     terrainGridMeshCount: window.__DRIVELLA_LAB__.terrainGridMeshCount,
@@ -608,6 +630,49 @@ try {
     terrainCollisionHoleTriangles: state.terrainCollisionHoleTriangles
   }));
   if(state.frames<30)throw new Error("Render loop did not advance enough frames.");
+  if (
+    state.cameraMode !== 1
+    || state.cameraModeLabel !== "CLOSE CHASE"
+    || state.cameraDebugMode !== false
+    || state.cameraFollowReady !== true
+    || state.musicTrackCount < 1
+    || !Array.isArray(state.musicTrackNumbers)
+    || state.musicTrackNumbers.some((number) => !Number.isInteger(number) || number < 1 || number > 20)
+    || new Set(state.musicTrackNumbers).size !== state.musicTrackNumbers.length
+    || state.sfxEnabled !== true
+  ) {
+    throw new Error("Restored chase camera, telemetry-driven SFX and numbered music discovery did not initialize: "
+      + JSON.stringify(state));
+  }
+  console.log("DRIVE AUDIO DISCOVERY PASS", JSON.stringify({
+    trackCount: state.musicTrackCount,
+    trackNumbers: state.musicTrackNumbers,
+    sfxEnabled: state.sfxEnabled
+  }));
+
+  await page.keyboard.press("4");
+  await page.waitForFunction(() =>
+    window.__DRIVELLA_LAB__?.cameraMode === 3
+    && window.__DRIVELLA_LAB__?.cameraModeLabel === "LOW CHASE"
+  );
+  await page.mouse.click(512, 320, { button: "middle" });
+  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === true);
+  await page.mouse.move(512, 320);
+  await page.mouse.down({ button: "left" });
+  await page.mouse.move(532, 338, { steps: 4 });
+  await page.mouse.up({ button: "left" });
+  await page.mouse.click(512, 320, { button: "middle" });
+  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === false);
+  await page.keyboard.press("2");
+  await page.waitForFunction(() =>
+    window.__DRIVELLA_LAB__?.cameraMode === 1
+    && window.__DRIVELLA_LAB__?.cameraFollowReady === true
+  );
+  console.log("CHASE CAMERA PASS", JSON.stringify(await page.evaluate(() => ({
+    cameraMode: window.__DRIVELLA_LAB__?.cameraMode,
+    cameraModeLabel: window.__DRIVELLA_LAB__?.cameraModeLabel,
+    debugOrbitToggle: window.__DRIVELLA_LAB__?.cameraDebugMode === false
+  }))));
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
       legacyEffectsReady: state.legacyEffectsReady,
