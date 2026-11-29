@@ -170,10 +170,10 @@ try {
   // The road-light diagnostic is sampled every 15 render frames. Wait for
   // a fresh measurement after L has opened the lamps and enabled the beams.
   try {
-    await page.waitForFunction(() => {
+    await page.waitForFunction((baseline) => {
       const effects = window.__DRIVELLA_LAB__?.legacyEffects;
-      return (effects?.headlightRoadProbeMeasurementCount ?? 0) > roadProbeBaseline;
-    }, null, { timeout: 5000 });
+      return (effects?.headlightRoadProbeMeasurementCount ?? 0) > baseline;
+    }, roadProbeBaseline, { timeout: 5000 });
   } catch (error) {
     const diagnostic = await page.evaluate(() => window.__DRIVELLA_LAB__?.legacyEffects ?? null);
     throw new Error("Headlight road probe did not produce a fresh sample after the projectors were enabled: "
