@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -139,6 +139,16 @@ assert.equal(calculateWheelVisualTravel(Number.NaN),.32,
 assert.throws(()=>calculateWheelVisualTravel(.3,.32,-.01),/non-negative offset/);
 assert.equal(calculateSuspensionTravel(Number.NaN),.55,
   "A missing contact must place the wheel at full droop, never at an arbitrary body offset.");
+assert.ok(Math.abs(calculateSuspensionTravelVelocity(.30,.32,.02)+1)<1e-12,
+  "Compression of the filtered wheel-to-chassis travel must produce a negative damper velocity.");
+assert.ok(Math.abs(calculateSuspensionTravelVelocity(.34,.32,.02)-1)<1e-12,
+  "Extension of the filtered wheel-to-chassis travel must produce a positive damper velocity.");
+assert.equal(calculateSuspensionTravelVelocity(.50,.10,.02),1.5,
+  "A sharp heightfield seam must not create an unbounded damper impulse.");
+assert.equal(calculateSuspensionTravelVelocity(.10,.50,.02),-1.5,
+  "A sharp compression must be bounded by the same damper speed limit.");
+assert.equal(calculateSuspensionTravelVelocity(.32,.32,.02),0);
+assert.throws(()=>calculateSuspensionTravelVelocity(.3,.32,0),/positive time/);
 assert.equal(calculatePitchStabilityTorque(.30,0),0,
   "A static uphill chassis angle must not be forced back toward world horizontal.");
 assert.equal(calculatePitchStabilityTorque(-.30,0),0,
@@ -233,6 +243,11 @@ const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleControlle
 const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
+assert.ok(physicsBlock.includes("calculateSuspensionTravelVelocity(suspensionLength,previousLength,dt)"),
+  "Damper force must use filtered relative wheel travel so bumps are not missed by a chassis-only velocity projection.");
+assert.ok(physicsBlock.includes("this.physicsHistory.push(historySample)"),
+  "The physics controller must retain per-step wheel loads and longitudinal jerk for diagnostics.");
 const syncBlock = vehicleSource.slice(vehicleSource.indexOf(" syncVisuals(){"), vehicleSource.indexOf(" getPosition(){"));
 assert.ok(syncBlock.includes("pivot.position.copyFrom(mount);pivot.position.y-=visualTravel"),
   "Rendered wheel hubs must move only along the chassis-local vertical axle axis.");
