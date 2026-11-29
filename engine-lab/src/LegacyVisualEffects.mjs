@@ -1092,6 +1092,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       item.anchorError = Vector3.Distance(expectedAnchor, worldPosition);
       item.sourceResolved = !item.sourceParent.isDisposed?.();
       item.worldPosition = [worldPosition.x, worldPosition.y, worldPosition.z];
+      // Retain a diagnostic projection for automated screenshots and anchor
+      // checks. Rendering itself is performed by SpriteManager in world space.
+      const viewport = this.camera.viewport.toGlobal(width, height);
+      const projected = Vector3.Project(
+        worldPosition,
+        Matrix.Identity(),
+        this.camera.getTransformationMatrix(),
+        viewport
+      );
+      item.projectedScreenPosition = [
+        Number((projected.x / width).toFixed(6)),
+        Number((projected.y / height).toFixed(6)),
+        Number(projected.z.toFixed(6))
+      ];
       const toCamera = cameraPosition.subtract(worldPosition);
       const distance = Math.max(1, toCamera.length());
       toCamera.scaleInPlace(1 / distance);
