@@ -530,7 +530,7 @@ try {
       ||handlingSamples.handbrake.tractionControlActive!==false){
     throw new Error("Handbrake must release ESC/TCS intervention to permit an intentional rear slide: "+JSON.stringify(handlingSamples.handbrake));
   }
-  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+1.5){
+  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+2.5){
     throw new Error("Handbrake did not create a clearly larger slip angle than normal steering: "+JSON.stringify({
       normalCorner:handlingSamples.corner,handbrake:handlingSamples.handbrake
     }));
