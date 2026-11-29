@@ -1346,21 +1346,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
   applyVehicleOutline(mesh) {
     if (!mesh || mesh.isDisposed?.()) return;
-    // Use one explicit black edge pass. Babylon's separate outline pass
-    // can inherit tinted material state on red body panels.
-    mesh.renderOutline = false;
+    // Use Babylon's silhouette outline pass, not thresholded edge geometry.
+    // This traces the full outer contour even across smooth body panels.
+    mesh.renderOutline = this.outlinesEnabled;
     mesh.outlineColor = Color3.Black();
     mesh.outlineWidth = 0.082;
-    try {
-      if (!mesh.edgesRenderer) mesh.enableEdgesRendering(0.92, true);
-      if (mesh.edgesRenderer) {
-        mesh.edgesRenderer.edgesColor = new Color4(0, 0, 0, 1);
-        mesh.edgesRenderer.edgesWidth = 3.2;
-        mesh.edgesRenderer.isEnabled = this.outlinesEnabled;
-      }
-    } catch (error) {
-      this.recordError("toon edge renderer", error);
-    }
+    if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = false;
     this.outlineMeshes.add(mesh);
   }
 
@@ -1565,15 +1556,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         this.outlinesEnabled = value;
         for (const mesh of this.outlineMeshes) {
           if (!mesh.isDisposed?.()) {
-            // Keep a single outline implementation. Babylon's OutlineRenderer
-            // can tint the silhouette from the red body material; the explicit
-            // edge pass below is always hard black instead.
-            mesh.renderOutline = false;
+            mesh.renderOutline = value;
             mesh.outlineColor = Color3.Black();
-            if (mesh.edgesRenderer) {
-              mesh.edgesRenderer.edgesColor = new Color4(0, 0, 0, 1);
-              mesh.edgesRenderer.isEnabled = value;
-            }
+            mesh.outlineWidth = 0.082;
+            if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = false;
           }
         }
         break;
@@ -1731,6 +1717,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
       vehicleOutlineMeshCount: this.outlineMeshes.size,
       vehicleOutlineWidth: this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
+      vehicleOutlineColor: [...this.outlineMeshes].find((mesh) => mesh.outlineColor)?.outlineColor
+        ? [
+            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.r,
+            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.g,
+            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.b
+          ]
+        : null,
       vehicleOutlineEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).length,
       vehicleOutlineEdgeWidth: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesWidth ?? 0,
       vehicleOutlineEdgeColor: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesColor
