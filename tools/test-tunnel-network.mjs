@@ -4,6 +4,7 @@ import { generateMainRoadSamples } from "../engine-lab/src/RoadNetwork.mjs";
 import {
   buildTunnelChunkGeometry,
   detectTunnelSegments,
+  TUNNEL_PORTAL_RADIUS,
   TUNNEL_CLEAR_HEIGHT,
   TUNNEL_MIN_ROOF_COVER,
   TUNNEL_PORTAL_MIN_COVER,
@@ -17,6 +18,8 @@ assert.equal(TUNNEL_PORTAL_MIN_COVER, TUNNEL_MIN_ROOF_COVER,
   "Tunnel portals must not begin until the complete roof height fits.");
 assert.ok(TUNNEL_PORTAL_MIN_COVER >= TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN,
   "The portal terrain cover must fit the full tunnel arch and roof margin.");
+assert.ok(TUNNEL_PORTAL_RADIUS >= 14.4,
+  "The opaque portal surround must reach the edge of the terrain render cut so the entrance has no open side band.");
 
 for (const tunnel of tunnels) {
   for (const portal of [tunnel.start, tunnel.end]) {
@@ -68,10 +71,13 @@ assert.equal(terrainBuilder.split("indices.push(a, c, b, b, c, d)").length - 1, 
 assert.ok(terrainBuilder.includes("if (terrainRenderIncludesCellAt(cellWorldX, cellWorldZ)) {\n        indices.push(a, c, b, b, c, d);\n      }"),
   "The portal visibility mask must control whether a terrain cell exists in the render mesh.");
 const terrainMaterialStart = mainSource.indexOf("const terrainMaterial = new StandardMaterial(");
-assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = false;")
-  && mainSource.includes("terrainMaterial.twoSidedLighting = true;")
+assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = true;")
+  && mainSource.includes("terrainMaterial.twoSidedLighting = false;")
   && mainSource.includes("terrainMaterial.disableDepthWrite = false;"),
-  "Opaque terrain must occlude the underside and write depth when viewed from inside mountains.");
+  "The exterior heightfield must discard backfaces and write opaque depth; the separate tunnel liner owns interior visibility.");
+assert.ok(mainSource.includes("tunnelMaterial.backFaceCulling = false;")
+  && mainSource.includes("tunnelMaterial.disableDepthWrite = false;"),
+  "The closed tunnel liner must remain visible from inside and write depth.");
 for (const name of ["terrainMaterial", "roadMaterial", "roadMarkingMaterial", "roadCurbMaterial", "roadFurnitureMaterial", "tunnelMaterial", "tunnelNeonMaterial", "tunnelFloorMaterial", "shoreMaterial", "biomeMaterial", "rockMaterial"]) {
   assert.ok(mainSource.includes(`${name}.alpha = 1;`), `${name} must be fully opaque.`);
   assert.ok(mainSource.includes(`${name}.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;`), `${name} must use opaque render sorting.`);
@@ -101,6 +107,10 @@ assert.match(tunnelMeshBlock, /\{\s*neonize:\s*false\s*\}/,
 assert.match(tunnelMeshBlock, /environmentNeonGlow\.addExcludedMesh\(tunnelMesh\)/,
   "Tunnel lining must be excluded from the global neon glow wash.");
 const tunnelSource = await readFile(new URL("../engine-lab/src/TunnelNetwork.mjs", import.meta.url), "utf8");
+assert.match(tunnelSource, /TUNNEL_PORTAL_RADIUS = 14\\.4/,
+  "The outer portal face must span the terrain aperture rather than leaving a transparent perimeter slit.");
+assert.match(tunnelSource, /sample\\.cover \\?\\? TUNNEL_CLEAR_HEIGHT \\+ 1\\) \\+ 0\\.08/,
+  "The portal outer arch must overlap the natural roof slightly to close the top seam.");
 assert.ok(tunnelSource.includes("tunnelArchInset(a, 0.28, 16)")
   && tunnelSource.includes("tunnelArchInset(a, 0.50, 16)"),
   "Transverse neon arches must be offset inside the tunnel lining, not embedded in rock.");
@@ -113,6 +123,7 @@ console.log("TUNNEL HEIGHT / DARK LINING PASS", JSON.stringify({
   requiredPortalCover: TUNNEL_PORTAL_MIN_COVER,
   minimumHeadroom: Math.min(...tunnels.flatMap((tunnel) => tunnel.borePath.map((sample) => sample.boreHeadroom))),
   liningPanelCount: geometry.liningPanelCount,
+  portalOuterRadius: TUNNEL_PORTAL_RADIUS,
   darkBasaltColor: true,
   neonExcluded: true
 }));
