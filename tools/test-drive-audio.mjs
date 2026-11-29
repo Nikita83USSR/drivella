@@ -67,6 +67,10 @@ class FakeAudioContext {
 
 globalThis.Audio = FakeAudio;
 globalThis.AudioContext = FakeAudioContext;
+globalThis.window = {
+  AudioContext: FakeAudioContext,
+  webkitAudioContext: FakeAudioContext
+};
 globalThis.fetch = async (url, options = {}) => {
   assert.equal(options.method, "HEAD", "music scan must probe each track without downloading it");
   const number = Number(new URL(url).pathname.match(/\/(\d+)\.mp3$/)?.[1]);
