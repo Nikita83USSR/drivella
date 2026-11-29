@@ -21,6 +21,7 @@ import HavokPhysics from "@babylonjs/havok";
 import { neonizeGeometryColors } from "./NeonPalette.mjs";
 import { LegacyVisualEffects } from "./LegacyVisualEffects.mjs";
 import { VehicleController } from "./VehicleController.mjs";
+import { DriveAudio } from "./DriveAudio.mjs";
 import { SpatialChunkManager } from "./SpatialChunkManager.mjs";
 import { registerTunnelCorridors, terrainChunkLayer, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt, terrainHeight, terrainMoisture } from "./TerrainField.mjs";
 import { generateBiomePlacements } from "./BiomeField.mjs";
@@ -109,6 +110,9 @@ const labState = {
   tunnelShellTriangleCount: 0,
   tunnelFloorSupportHalfWidth: 0,
   vehicleReady:false,vehicleWheelbase:null,vehicleTrack:null,vehicleWheelRadius:null,
+  cameraMode:1,cameraModeLabel:"CLOSE CHASE",cameraDebugMode:false,cameraFollowReady:false,
+  audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
+  currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehicleYaw:0,vehicleSteer:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
@@ -592,8 +596,8 @@ function createEnvironment(scene) {
     new Vector3(0, 5, 0),
     scene
   );
-  camera.attachControl(canvas, true);
-  // Mouse drag and wheel remain attached; camera orbit is never keyboard-driven.
+  // The old chase-camera system drives this ArcRotateCamera in normal play.
+  // Its native mouse orbit remains detached until middle-click debug mode.
   const cameraKeyboardInput = camera.inputs.attached.keyboard;
   if (cameraKeyboardInput) camera.inputs.remove(cameraKeyboardInput);
   camera.keysUp = [];
@@ -601,7 +605,7 @@ function createEnvironment(scene) {
   camera.keysLeft = [];
   camera.keysRight = [];
   labState.cameraKeyboardEnabled = Boolean(camera.inputs.attached.keyboard);
-  camera.lowerRadiusLimit = 28;
+  camera.lowerRadiusLimit = 0.55;
   camera.upperRadiusLimit = worldRadius * 2.2;
   camera.lowerBetaLimit = 0.015;
   camera.upperBetaLimit = Math.PI - 0.015;
@@ -1140,7 +1144,138 @@ let tunnelMeshes;
 let havokAttemptRunning = false;
 let havokInstance = null;
 let vehicle = null;
+let driveAudio = null;
+let cameraMode = 1;
+let cameraDebugMode = false;
+let followCameraPosition = null;
+let followCameraTarget = null;
+let followLookYaw = 0;
+let followLookPitch = 0;
+let followLookActive = false;
+let followLookReturning = false;
+let followLookPointerId = null;
+let followLookPointerX = 0;
+let followLookPointerY = 0;
 let lastVehicleChunkPosition = null;
+
+const CAMERA_MODES = Object.freeze([
+  { name: "HOOD", cameraOffset: 1.28, cameraHeight: 1.38, lookAhead: 48, targetHeight: 1.08, fov: 76, positionLag: 0.16, targetLag: 0.10 },
+  { name: "CLOSE CHASE", cameraOffset: -7.2, cameraHeight: 2.45, lookAhead: 19, targetHeight: 0.72, fov: 68, positionLag: 0.27, targetLag: 0.15 },
+  { name: "WIDE CHASE", cameraOffset: -14, cameraHeight: 4.25, lookAhead: 24, targetHeight: 0.72, fov: 66, positionLag: 0.34, targetLag: 0.19 },
+  { name: "LOW CHASE", cameraOffset: -11, cameraHeight: 1.72, lookAhead: 22, targetHeight: 0.65, fov: 70, positionLag: 0.30, targetLag: 0.17 }
+]);
+
+function updateCameraLabel() {
+  const mode = cameraDebugMode ? "ENGINE ORBIT / DEBUG" : CAMERA_MODES[cameraMode].name;
+  labState.cameraMode = cameraMode;
+  labState.cameraModeLabel = mode;
+  labState.cameraDebugMode = cameraDebugMode;
+  const label = document.getElementById("cameraLabel");
+  if (label) label.textContent = cameraDebugMode ? "CAM · DEBUG ORBIT" : "CAM " + (cameraMode + 1) + " · " + mode;
+}
+
+function setCameraMode(nextMode) {
+  cameraMode = ((nextMode % CAMERA_MODES.length) + CAMERA_MODES.length) % CAMERA_MODES.length;
+  updateCameraLabel();
+}
+
+function toggleDebugCamera(force = !cameraDebugMode) {
+  if (!camera) return;
+  cameraDebugMode = Boolean(force);
+  if (cameraDebugMode) {
+    camera.attachControl(canvas, true);
+    camera.inertia = 0.78;
+  } else {
+    camera.detachControl(canvas);
+    followLookActive = false;
+    followLookPointerId = null;
+    followLookReturning = Math.abs(followLookYaw) > 0.004 || Math.abs(followLookPitch) > 0.004;
+  }
+  updateCameraLabel();
+}
+
+function updateFollowCamera(force = false) {
+  if (!camera || !vehicle || cameraDebugMode) return;
+  const telemetry = vehicle.getTelemetry();
+  const position = vehicle.getPosition();
+  const mode = CAMERA_MODES[cameraMode];
+  const dt = clamp((engine?.getDeltaTime?.() ?? 16.667) / 1000, 0, 0.05);
+  if (followLookReturning && !followLookActive) {
+    const settle = Math.exp(-dt * 17);
+    followLookYaw *= settle;
+    followLookPitch *= settle;
+    if (Math.abs(followLookYaw) < 0.004 && Math.abs(followLookPitch) < 0.004) {
+      followLookYaw = 0;
+      followLookPitch = 0;
+      followLookReturning = false;
+    }
+  }
+
+  const yaw = telemetry.yaw + followLookYaw;
+  const forwardX = Math.sin(yaw);
+  const forwardZ = Math.cos(yaw);
+  const cameraPosition = new Vector3(
+    position.x + forwardX * mode.cameraOffset,
+    position.y + mode.cameraHeight,
+    position.z + forwardZ * mode.cameraOffset
+  );
+  const targetPitchLift = clamp(-telemetry.pitch * mode.lookAhead * 0.16, -2.4, 2.4);
+  const target = new Vector3(
+    position.x + forwardX * mode.lookAhead,
+    position.y + mode.targetHeight + targetPitchLift - followLookPitch * 13,
+    position.z + forwardZ * mode.lookAhead
+  );
+
+  if (force || !followCameraPosition || !followCameraTarget) {
+    followCameraPosition = cameraPosition;
+    followCameraTarget = target;
+  } else {
+    const positionAlpha = 1 - Math.exp(-dt / mode.positionLag);
+    const targetAlpha = 1 - Math.exp(-dt / mode.targetLag);
+    followCameraPosition = Vector3.Lerp(followCameraPosition, cameraPosition, positionAlpha);
+    followCameraTarget = Vector3.Lerp(followCameraTarget, target, targetAlpha);
+  }
+
+  const offset = followCameraPosition.subtract(followCameraTarget);
+  const radius = Math.max(0.65, offset.length());
+  camera.target.copyFrom(followCameraTarget);
+  camera.radius = radius;
+  camera.alpha = Math.atan2(offset.z, offset.x);
+  camera.beta = Math.acos(clamp(offset.y / radius, -0.999, 0.999));
+  camera.fov = mode.fov * Math.PI / 180;
+  camera.lowerRadiusLimit = 0.55;
+  camera.upperRadiusLimit = 100;
+  labState.cameraFollowReady = true;
+}
+
+function syncAudioControls(status = driveAudio?.getStatus?.()) {
+  if (!status) return;
+  labState.audioReady = Boolean(driveAudio?.context);
+  labState.audioContextState = driveAudio?.context?.state ?? "locked";
+  labState.musicTrackCount = status.trackCount;
+  labState.musicTrackNumbers = status.trackNumbers;
+  labState.currentMusicTrack = status.currentTrack;
+  labState.musicEnabled = status.enabled;
+  labState.sfxEnabled = status.sfxEnabled;
+  const musicLabel = document.getElementById("musicLabel");
+  const musicButton = document.getElementById("musicToggle");
+  const sfxButton = document.getElementById("sfxToggle");
+  if (musicLabel) musicLabel.textContent = driveAudio?.lastStatus ?? "♫ MUSIC SCANNING…";
+  if (musicButton) musicButton.textContent = status.enabled ? "MUSIC ON" : "MUSIC OFF";
+  if (sfxButton) sfxButton.textContent = status.sfxEnabled ? "SFX ON" : "SFX OFF";
+}
+
+function endFollowLook(event = null) {
+  if (!followLookActive) return;
+  if (event?.pointerId !== undefined && event.pointerId !== followLookPointerId) return;
+  const pointerId = followLookPointerId;
+  followLookActive = false;
+  followLookPointerId = null;
+  followLookReturning = Math.abs(followLookYaw) > 0.004 || Math.abs(followLookPitch) > 0.004;
+  try {
+    if (pointerId !== null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+  } catch {}
+}
 let probeMesh = null;
 let roadProbeMesh = null;
 let roadProbeStableFrames = 0;
@@ -1248,9 +1383,12 @@ async function enableHavokPhysics() {
     labState.vehicleWheelbase = vehicle.metrics.wheelbase;
     labState.vehicleTrack = vehicle.metrics.track;
     labState.vehicleWheelRadius = vehicle.metrics.wheelRadius;
-    camera.target.copyFrom(vehicle.getCameraTarget());
-    camera.radius = 24;
-    camera.lowerRadiusLimit = 9;
+    camera.detachControl(canvas);
+    cameraMode = 1;
+    followCameraPosition = null;
+    followCameraTarget = null;
+    updateFollowCamera(true);
+    updateCameraLabel();
     if (vehicleMeta) vehicleMeta.textContent = "Countach loaded · 4 independent suspensions · RWD";
 
     probeMesh = MeshBuilder.CreateBox("falling-physics-probe", { size: 3 }, scene);
@@ -1417,12 +1555,21 @@ async function boot() {
       roadSamples,
       roadMaterial: environment.roadMaterial
     });
-    // Update every lamp billboard from its source mesh immediately before
-    // drawing the frame, never from a delayed screen-space post-process.
-    scene.onBeforeRenderObservable.add(() => visualEffects?.updateLampFlares(vehicle));
+    // The follow camera, audio unlock and source-anchored effects are updated
+    // at the frame boundary so the view has deliberate inertia without a
+    // one-frame lag behind the rendered vehicle.
+    scene.onBeforeRenderObservable.add(() => {
+      updateFollowCamera();
+      visualEffects?.updateLampFlares(vehicle);
+    });
     labState.legacyEffectsReady = visualEffects.ready;
     labState.legacyEffects = visualEffects.getStatus();
     wireVisualEffectsControls();
+    driveAudio = new DriveAudio({
+      onStatus: (_message, status) => syncAudioControls(status)
+    });
+    syncAudioControls();
+    driveAudio.scanMusic();
     chunkManager = environment.chunkManager;
     terrainCollisionMeshes = environment.terrainCollisionMeshes;
     terrainGridMeshes = environment.terrainGridMeshes;
@@ -1470,6 +1617,8 @@ async function boot() {
       frameCounter += 1;
       if(vehicle){
         const t=vehicle.getTelemetry();
+        driveAudio?.update(t, labState.vehicleReady);
+        syncAudioControls();
         labState.vehicleX=t.x;labState.vehicleY=t.y;labState.vehicleZ=t.z;labState.vehicleSpeedKmh=t.speedKmh;
         labState.vehicleBodyMass=t.bodyMass;labState.vehicleGravityFactor=t.gravityFactor;
         labState.vehiclePhysicsStep=t.physicsStep;labState.vehiclePhysicsSubStep=t.physicsSubStep;
@@ -1617,11 +1766,85 @@ async function boot() {
     window.addEventListener("resize", () => engine.resize());
 
     resetButton.addEventListener("click", () => {
-      camera.alpha = -Math.PI * 0.72;
-      camera.beta = Math.PI * 0.34;
-      camera.radius = chunkManager.radius * 0.88;
-      camera.target.copyFrom(vehicle?vehicle.getCameraTarget():new Vector3(0,5,0));
+      toggleDebugCamera(false);
+      setCameraMode(1);
+      followCameraPosition = null;
+      followCameraTarget = null;
+      updateFollowCamera(true);
     });
+
+    document.getElementById("cameraPrev")?.addEventListener("click", () => setCameraMode(cameraMode - 1));
+    document.getElementById("cameraNext")?.addEventListener("click", () => setCameraMode(cameraMode + 1));
+    document.getElementById("musicToggle")?.addEventListener("click", () => {
+      driveAudio?.unlock();
+      driveAudio?.toggleMusic();
+      syncAudioControls();
+    });
+    document.getElementById("musicNext")?.addEventListener("click", () => {
+      driveAudio?.unlock();
+      driveAudio?.nextTrack();
+      syncAudioControls();
+    });
+    document.getElementById("sfxToggle")?.addEventListener("click", () => {
+      driveAudio?.unlock();
+      driveAudio?.toggleSfx();
+      syncAudioControls();
+    });
+    document.getElementById("musicVolume")?.addEventListener("input", (event) => {
+      driveAudio?.setMusicVolume(Number(event.target.value) / 100);
+    });
+    document.getElementById("sfxVolume")?.addEventListener("input", (event) => {
+      driveAudio?.setSfxVolume(Number(event.target.value) / 100);
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      const key = event.key.toLowerCase();
+      driveAudio?.unlock();
+      if (key === "c") {
+        event.preventDefault();
+        setCameraMode(cameraMode + 1);
+      } else if (["1", "2", "3", "4"].includes(key)) {
+        setCameraMode(Number(key) - 1);
+      } else if (key === "m") {
+        driveAudio?.toggleMusic();
+        syncAudioControls();
+      }
+    });
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button === 1) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        toggleDebugCamera();
+        return;
+      }
+      if (event.button !== 0 || cameraDebugMode) return;
+      followLookActive = true;
+      followLookReturning = false;
+      followLookPointerId = event.pointerId;
+      followLookPointerX = event.clientX;
+      followLookPointerY = event.clientY;
+      try { canvas.setPointerCapture(event.pointerId); } catch {}
+      driveAudio?.unlock();
+      event.preventDefault();
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!followLookActive || event.pointerId !== followLookPointerId || cameraDebugMode) return;
+      const dx = event.clientX - followLookPointerX;
+      const dy = event.clientY - followLookPointerY;
+      followLookPointerX = event.clientX;
+      followLookPointerY = event.clientY;
+      followLookYaw = clamp(followLookYaw + dx * 0.006, -Math.PI, Math.PI);
+      followLookPitch = clamp(followLookPitch + dy * 0.0045, -0.62, 0.62);
+    });
+    window.addEventListener("pointerup", endFollowLook);
+    window.addEventListener("pointercancel", endFollowLook);
+    window.addEventListener("blur", () => endFollowLook());
+    canvas.addEventListener("auxclick", (event) => {
+      if (event.button === 1) event.preventDefault();
+    });
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
     dropButton.addEventListener("click", () => {
       const target=vehicle?vehicle.getCameraTarget():camera.target;
