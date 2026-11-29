@@ -8,6 +8,10 @@ const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
 const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchStiffness:22000,pitchDamping:11500,maxPitchTorque:24000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:12000,stabilityMaxBrake:1800,stabilityYawTorqueGain:7800,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function normalizeVehicleKey(event){
+ const raw=String(event?.key??"").toLowerCase();
+ return event?.code==="Space"||raw==="space"||raw==="spacebar"||raw===" "?" ":raw;
+}
 export function calculateSuspensionTravel(length){
  return clamp(Number.isFinite(length)?length:P.max,P.min,P.max);
 }
@@ -264,8 +268,8 @@ export class VehicleController{
   this.aggregate.body.setLinearDamping(.018);this.aggregate.body.setAngularDamping(.42);
   this.bodyRoot=new TransformNode("drivella-countach-render-root",scene);this.bodyRoot.parent=this.chassis;this.bodyRoot.position.set(0,-P.cg-P.spawn,0);
   this.buildMaterials();this.buildBody();this.buildHeadlights();this.buildSignals();this.buildWheels();
-  this.keydown=e=>{const k=String(e.key||"").toLowerCase();if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)){e.preventDefault();if(this.parked){this.aggregate.body.setMotionType(BODY_MOTION.DYNAMIC);this.aggregate.body.setLinearVelocity(Vector3.Zero());this.aggregate.body.setAngularVelocity(Vector3.Zero());this.parked=false;}this.keys.add(k);}};
-  this.keyup=e=>this.keys.delete(String(e.key||"").toLowerCase());this.blur=()=>this.keys.clear();
+  this.keydown=e=>{const k=normalizeVehicleKey(e);if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)){e.preventDefault();if(this.parked){this.aggregate.body.setMotionType(BODY_MOTION.DYNAMIC);this.aggregate.body.setLinearVelocity(Vector3.Zero());this.aggregate.body.setAngularVelocity(Vector3.Zero());this.parked=false;}this.keys.add(k);}};
+  this.keyup=e=>this.keys.delete(normalizeVehicleKey(e));this.blur=()=>this.keys.clear();
   window.addEventListener("keydown",this.keydown,{passive:false});window.addEventListener("keyup",this.keyup);window.addEventListener("blur",this.blur);
   this.observer=scene.onBeforePhysicsObservable.add(()=>this.stepPhysics());this.syncVisuals();
  }
