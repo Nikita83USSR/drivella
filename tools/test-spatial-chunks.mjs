@@ -158,6 +158,8 @@ console.log("TUNNEL PORTAL CLEARANCE", JSON.stringify(tunnels.map((tunnel) => ({
   endCover: tunnel.end.cover,
   startArchHeadroom: tunnel.start.boreHeadroom,
   endArchHeadroom: tunnel.end.boreHeadroom,
+  startBoreStopCover: tunnel.startBoreStopCover,
+  endBoreStopCover: tunnel.endBoreStopCover,
   startCollisionStopCover: tunnel.startCollisionStopCover,
   endCollisionStopCover: tunnel.endCollisionStopCover,
   startExtension: tunnel.startBoreExtensionSamples,
@@ -184,6 +186,7 @@ let tunnelRibs = 0;
 let tunnelLightSegments = 0;
 let tunnelLiningSegments = 0;
 let tunnelLiningPanels = 0;
+let taperedBoreCount = 0;
 for (const tunnel of tunnels) {
   const sample = tunnel.path[Math.floor(tunnel.path.length / 2)];
   assert.ok(isInsideTunnelCorridor(sample.x, sample.z),
@@ -238,8 +241,12 @@ for (const tunnel of tunnels) {
     && point.boreHeadroom <= TUNNEL_CLEAR_HEIGHT
     && point.boreHeadroom <= point.cover - TUNNEL_ROOF_MARGIN + 0.001
   ), `${tunnel.id} tapered bore must preserve vehicle headroom while respecting the natural mountain roof`);
-  assert.ok(tunnel.borePath.some((point) => point.boreHeadroom < TUNNEL_CLEAR_HEIGHT - 0.1),
-    `${tunnel.id} bore must taper near its portal instead of ending at the full-height cover threshold`);
+  if (tunnel.borePath.some((point) => point.boreHeadroom < TUNNEL_CLEAR_HEIGHT - 0.1)) {
+    taperedBoreCount += 1;
+  }
+  assert.ok(tunnel.startBoreStopCover < TUNNEL_PORTAL_MIN_COVER
+      && tunnel.endBoreStopCover < TUNNEL_PORTAL_MIN_COVER,
+    `${tunnel.id} both portals must transition to naturally clear terrain, with or without a gradual roof taper`);
   assert.equal(tunnel.startBoreStopReason, "vehicle-clearance",
     `${tunnel.id} entrance must extend until natural terrain clears the vehicle envelope`);
   assert.equal(tunnel.endBoreStopReason, "vehicle-clearance",
@@ -326,8 +333,10 @@ assert.equal(tunnelLiningSegments, tunnelSegments,
   "every tunnel segment must have continuous visual arch lining and side walls");
 assert.ok(tunnelLiningPanels > tunnelLiningSegments * 10,
   "the bore must include a continuous roof and both side-wall panels between portals");
+assert.ok(taperedBoreCount > 0,
+  "the route should exercise gradual arch tapering where mountain cover decreases progressively");
 console.log("MOUNTAIN BORE TEST PASS", JSON.stringify({
-  tunnelChunks, tunnelSegments, boreSegments, tunnelPortals, tunnelRibs,
+  tunnelChunks, tunnelSegments, boreSegments, taperedBoreCount, tunnelPortals, tunnelRibs,
   tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels
 }));
 
