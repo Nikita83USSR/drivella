@@ -111,6 +111,7 @@ const labState = {
   tunnelFloorSupportHalfWidth: 0,
   vehicleReady:false,vehicleWheelbase:null,vehicleTrack:null,vehicleWheelRadius:null,
   cameraMode:1,cameraModeLabel:"CLOSE CHASE",cameraDebugMode:false,cameraFollowReady:false,
+  cameraFollowFinite:false,cameraFollowAlpha:null,cameraFollowBeta:null,cameraFollowRadius:null,
   audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehicleYaw:0,vehicleSteer:0,
@@ -1211,7 +1212,10 @@ function updateFollowCamera(force = false) {
     }
   }
 
-  const yaw = telemetry.yaw + followLookYaw;
+  const vehicleYaw = Number.isFinite(telemetry.unwrappedYaw)
+    ? telemetry.unwrappedYaw
+    : Math.atan2(telemetry.bodyForwardX ?? 0, telemetry.bodyForwardZ ?? 1);
+  const yaw = vehicleYaw + followLookYaw;
   const forwardX = Math.sin(yaw);
   const forwardZ = Math.cos(yaw);
   const cameraPosition = new Vector3(
@@ -1245,7 +1249,14 @@ function updateFollowCamera(force = false) {
   camera.fov = mode.fov * Math.PI / 180;
   camera.lowerRadiusLimit = 0.55;
   camera.upperRadiusLimit = 100;
-  labState.cameraFollowReady = true;
+  labState.cameraFollowAlpha = camera.alpha;
+  labState.cameraFollowBeta = camera.beta;
+  labState.cameraFollowRadius = camera.radius;
+  labState.cameraFollowFinite = [
+    camera.alpha, camera.beta, camera.radius,
+    camera.target.x, camera.target.y, camera.target.z
+  ].every(Number.isFinite);
+  labState.cameraFollowReady = labState.cameraFollowFinite;
 }
 
 function syncAudioControls(status = driveAudio?.getStatus?.()) {
