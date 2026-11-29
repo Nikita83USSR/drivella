@@ -44,13 +44,14 @@ attribute vec3 normal;
 uniform mat4 world;
 uniform mat4 view;
 uniform mat4 viewProjection;
+uniform float depthReference;
 varying vec3 vVehicleInkNormal;
 varying float vVehicleInkDepth;
 void main(void) {
   vec4 worldPosition = world * vec4(position, 1.0);
   vec4 viewPosition = view * worldPosition;
   vVehicleInkNormal = normalize(mat3(view * world) * normal);
-  vVehicleInkDepth = clamp(length(viewPosition.xyz) / 24.0, 0.0, 1.0);
+  vVehicleInkDepth = clamp(0.5 + (length(viewPosition.xyz) - depthReference) / 24.0, 0.0, 1.0);
   gl_Position = viewProjection * worldPosition;
 }`;
 
@@ -69,6 +70,7 @@ attribute normal: vec3f;
 uniform world: mat4x4f;
 uniform view: mat4x4f;
 uniform viewProjection: mat4x4f;
+uniform depthReference: f32;
 varying vVehicleInkNormal: vec3f;
 varying vVehicleInkDepth: f32;
 @vertex
@@ -76,7 +78,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   let worldPosition = uniforms.world * vec4f(vertexInputs.position, 1.0);
   let viewPosition = uniforms.view * worldPosition;
   vertexOutputs.vVehicleInkNormal = normalize((uniforms.view * uniforms.world * vec4f(vertexInputs.normal, 0.0)).xyz);
-  vertexOutputs.vVehicleInkDepth = clamp(length(viewPosition.xyz) / 24.0, 0.0, 1.0);
+  vertexOutputs.vVehicleInkDepth = clamp(0.5 + (length(viewPosition.xyz) - uniforms.depthReference) / 24.0, 0.0, 1.0);
   vertexOutputs.position = uniforms.viewProjection * worldPosition;
 }
 `;
@@ -483,6 +485,7 @@ export class LegacyVisualEffects {
     this.vehicleInkShaderLanguage = null;
     this.vehicleInkOriginalMaterials = new Map();
     this.vehicleInkRenderPassCount = 0;
+    this.vehicleInkDepthReference = 0;
     this.vehicleInkMaterialsRestored = false;
     this.vehicleInkRestoreCount = 0;
     this.tailMaterial = null;
@@ -1547,7 +1550,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         { vertex: vehicleInkShaderName, fragment: vehicleInkShaderName },
         {
           attributes: ["position", "normal"],
-          uniforms: ["world", "view", "viewProjection"],
+          uniforms: ["world", "view", "viewProjection", "depthReference"],
           shaderLanguage
         }
       );
@@ -1579,6 +1582,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       this.vehicleInkRenderTarget.refreshRate = 1;
 
       this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => {
+        const cameraPosition = this.camera.getAbsolutePosition?.()
+          ?? this.camera.globalPosition
+          ?? this.camera.position;
+        const vehiclePosition = this.vehicle?.chassis?.getAbsolutePosition?.()
+          ?? this.vehicle?.chassis?.position;
+        this.vehicleInkDepthReference = cameraPosition && vehiclePosition
+          ? Vector3.Distance(cameraPosition, vehiclePosition)
+          : 0;
+        this.vehicleInkMaterial.setFloat("depthReference", this.vehicleInkDepthReference);
         this.vehicleInkOriginalMaterials.clear();
         for (const mesh of this.vehicleInkMeshes) {
           if (!mesh || mesh.isDisposed?.()) continue;
@@ -2022,6 +2034,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
       vehicleOutlineMethod: "screen-space-normal-depth",
       vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
+      vehicleOutlineDepthReference: Number(this.vehicleInkDepthReference.toFixed(3)),
       vehicleOutlineRenderTargetReady: Boolean(this.vehicleInkRenderTarget?.isReady?.()),
       vehicleOutlinePostProcessCreated: Boolean(this.vehicleInkPostProcess),
       vehicleOutlinePostProcessReady: Boolean(
