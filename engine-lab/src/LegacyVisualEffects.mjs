@@ -949,7 +949,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       lampFlareKind: kind,
       lampFlareSource: name
     };
-    const anchorOffset = name.startsWith("headlamp-") ? 0.11 : 0.045;
+    // The source meshes already sit on their authored lens datums:
+    // projector-core geometry carries a 0.013 normal offset (the old flare
+    // point used 0.018), while bumper and rear lamp meshes include their own
+    // final lens offsets. Only add the 0.005 needed to match the old projector
+    // centre; further offsets detach the cross from the actual lens surface.
+    const anchorOffset = name.startsWith("headlamp-") ? 0.005 : 0;
     const anchorPosition = localCenter.clone().addInPlace(localNormal.clone().scaleInPlace(anchorOffset));
     const sourceMaterial = name.startsWith("tail-") ? this.tailMaterial : (sourceParent.material ?? null);
     const item = {
