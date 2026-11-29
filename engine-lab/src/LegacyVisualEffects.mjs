@@ -911,7 +911,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (
       !sourceParent ||
       !this.lampFlareTexture ||
-      !this.lampFlareMaterials.has(kind) ||
+      !this.lampFlareSpriteManager ||
       (isHeadlamp && !this.headlampFlareTexture)
     ) return null;
     if (!this.lampFlareSpriteManager) return null;
