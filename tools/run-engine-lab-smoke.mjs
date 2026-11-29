@@ -515,6 +515,10 @@ try {
     cameraModeLabel: window.__DRIVELLA_LAB__.cameraModeLabel,
     cameraDebugMode: window.__DRIVELLA_LAB__.cameraDebugMode,
     cameraFollowReady: window.__DRIVELLA_LAB__.cameraFollowReady,
+    cameraFollowFinite: window.__DRIVELLA_LAB__.cameraFollowFinite,
+    cameraFollowAlpha: window.__DRIVELLA_LAB__.cameraFollowAlpha,
+    cameraFollowBeta: window.__DRIVELLA_LAB__.cameraFollowBeta,
+    cameraFollowRadius: window.__DRIVELLA_LAB__.cameraFollowRadius,
     audioReady: window.__DRIVELLA_LAB__.audioReady,
     audioContextState: window.__DRIVELLA_LAB__.audioContextState,
     musicTrackCount: window.__DRIVELLA_LAB__.musicTrackCount,
@@ -635,6 +639,8 @@ try {
     || state.cameraModeLabel !== "CLOSE CHASE"
     || state.cameraDebugMode !== false
     || state.cameraFollowReady !== true
+    || state.cameraFollowFinite !== true
+    || ![state.cameraFollowAlpha, state.cameraFollowBeta, state.cameraFollowRadius].every(Number.isFinite)
     || state.musicTrackCount < 1
     || !Array.isArray(state.musicTrackNumbers)
     || state.musicTrackNumbers.some((number) => !Number.isInteger(number) || number < 1 || number > 20)
