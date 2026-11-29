@@ -59,9 +59,15 @@ const vehicleInkFragmentGLSL = `
 precision highp float;
 varying vec3 vVehicleInkNormal;
 varying float vVehicleInkDepth;
+vec2 vehicleInkOctEncode(vec3 normal) {
+  normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 0.00001);
+  vec2 encoded = normal.xy;
+  if (normal.z < 0.0) encoded = (1.0 - abs(encoded.yx)) * sign(encoded.xy);
+  return encoded * 0.5 + 0.5;
+}
 void main(void) {
-  vec3 normal = normalize(vVehicleInkNormal) * 0.5 + 0.5;
-  gl_FragColor = vec4(normal, 0.25 + 0.75 * vVehicleInkDepth);
+  vec2 octNormal = vehicleInkOctEncode(normalize(vVehicleInkNormal));
+  gl_FragColor = vec4(octNormal, vVehicleInkDepth, 1.0);
 }`;
 
 const vehicleInkVertexWGSL = `
@@ -86,10 +92,18 @@ fn main(input: VertexInputs) -> FragmentInputs {
 const vehicleInkFragmentWGSL = `
 varying vVehicleInkNormal: vec3f;
 varying vVehicleInkDepth: f32;
+fn vehicleInkOctEncode(sourceNormal: vec3f) -> vec2f {
+  let normal = sourceNormal / max(abs(sourceNormal.x) + abs(sourceNormal.y) + abs(sourceNormal.z), 0.00001);
+  var encoded = normal.xy;
+  if (normal.z < 0.0) {
+    encoded = (vec2f(1.0) - abs(encoded.yx)) * sign(encoded);
+  }
+  return encoded * 0.5 + vec2f(0.5);
+}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
-  let normal = normalize(fragmentInputs.vVehicleInkNormal) * 0.5 + vec3f(0.5);
-  fragmentOutputs.color = vec4f(normal, 0.25 + 0.75 * fragmentInputs.vVehicleInkDepth);
+  let octNormal = vehicleInkOctEncode(normalize(fragmentInputs.vVehicleInkNormal));
+  fragmentOutputs.color = vec4f(octNormal, fragmentInputs.vVehicleInkDepth, 1.0);
 }
 `;
 
@@ -102,16 +116,26 @@ uniform sampler2D vehicleInkSampler;
 uniform vec2 texelSize;
 uniform float outlineStrength;
 
+vec3 vehicleInkOctDecode(vec2 encoded) {
+  vec2 folded = encoded * 2.0 - 1.0;
+  vec3 normal = vec3(folded, 1.0 - abs(folded.x) - abs(folded.y));
+  float foldAmount = clamp(-normal.z, 0.0, 1.0);
+  normal.x += normal.x >= 0.0 ? -foldAmount : foldAmount;
+  normal.y += normal.y >= 0.0 ? -foldAmount : foldAmount;
+  return normalize(normal);
+}
+
 float vehicleInkSampleEdge(vec2 uv, vec3 centerNormal, float centerDepth) {
   vec4 sampleValue = texture2D(vehicleInkSampler, uv);
-  if (sampleValue.a < 0.12) return 1.0;
-  vec3 neighbourNormal = normalize(sampleValue.rgb * 2.0 - 1.0);
+  if (sampleValue.a < 0.015) return 1.0;
+  vec3 packedValue = sampleValue.rgb / max(sampleValue.a, 0.015);
+  vec3 neighbourNormal = vehicleInkOctDecode(packedValue.rg);
+  float depthDelta = abs(centerDepth - packedValue.b);
   float normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
-  float neighbourDepth = clamp((sampleValue.a - 0.25) / 0.75, 0.0, 1.0);
-  float depthDelta = abs(centerDepth - neighbourDepth);
-  float normalEdge = smoothstep(0.022, 0.18, normalDelta);
-  float depthEdge = smoothstep(0.006, 0.030, depthDelta);
-  return max(normalEdge, depthEdge);
+  float normalEdge = smoothstep(0.024, 0.20, normalDelta);
+  float depthEdge = smoothstep(0.007, 0.032, depthDelta);
+  float coverageEdge = (1.0 - smoothstep(0.48, 0.98, sampleValue.a)) * 0.92;
+  return max(max(normalEdge, depthEdge), coverageEdge);
 }
 
 void main(void) {
@@ -119,9 +143,11 @@ void main(void) {
   vec4 center = texture2D(vehicleInkSampler, vUV);
   float edge = 0.0;
 
-  if (center.a >= 0.12 && outlineStrength > 0.001) {
-    vec3 centerNormal = normalize(center.rgb * 2.0 - 1.0);
-    float centerDepth = clamp((center.a - 0.25) / 0.75, 0.0, 1.0);
+  float centerCoverage = smoothstep(0.025, 0.50, center.a);
+  if (center.a >= 0.015 && outlineStrength > 0.001) {
+    vec3 packedCenter = center.rgb / max(center.a, 0.015);
+    vec3 centerNormal = vehicleInkOctDecode(packedCenter.rg);
+    float centerDepth = packedCenter.b;
 
     edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(vUV - vec2(texelSize.x, 0.0), centerNormal, centerDepth));
@@ -132,14 +158,12 @@ void main(void) {
     edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, -texelSize.y), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(vUV + vec2(-texelSize.x, texelSize.y), centerNormal, centerDepth));
 
-    vec2 detailOffset = texelSize * 1.38;
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+    // A one-pixel search radius keeps the ink crisp and slimmer; MSAA coverage
+    // provides the soft edge instead of the old expanded detail taps.
+
   }
 
-  float inkAlpha = clamp(smoothstep(0.12, 0.62, edge) * outlineStrength * 0.86, 0.0, 0.86);
+  float inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * outlineStrength * 0.72, 0.0, 0.72);
   vec3 inkColor = vec3(0.004, 0.005, 0.008);
   gl_FragColor = vec4(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
@@ -154,18 +178,28 @@ var vehicleInkSampler: texture_2d<f32>;
 uniform texelSize: vec2f;
 uniform outlineStrength: f32;
 
+fn vehicleInkOctDecode(encoded: vec2f) -> vec3f {
+  let folded = encoded * 2.0 - vec2f(1.0);
+  var normal = vec3f(folded, 1.0 - abs(folded.x) - abs(folded.y));
+  let foldAmount = clamp(-normal.z, 0.0, 1.0);
+  normal.x += select(foldAmount, -foldAmount, normal.x >= 0.0);
+  normal.y += select(foldAmount, -foldAmount, normal.y >= 0.0);
+  return normalize(normal);
+}
+
 fn vehicleInkSampleEdge(uv: vec2f, centerNormal: vec3f, centerDepth: f32) -> f32 {
   let sampleValue = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, uv, 0.0);
-  if (sampleValue.a < 0.12) {
+  if (sampleValue.a < 0.015) {
     return 1.0;
   }
-  let neighbourNormal = normalize(sampleValue.rgb * 2.0 - vec3f(1.0));
+  let packedValue = sampleValue.rgb / max(sampleValue.a, 0.015);
+  let neighbourNormal = vehicleInkOctDecode(packedValue.rg);
+  let depthDelta = abs(centerDepth - packedValue.b);
   let normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
-  let neighbourDepth = clamp((sampleValue.a - 0.25) / 0.75, 0.0, 1.0);
-  let depthDelta = abs(centerDepth - neighbourDepth);
-  let normalEdge = smoothstep(0.022, 0.18, normalDelta);
-  let depthEdge = smoothstep(0.006, 0.030, depthDelta);
-  return max(normalEdge, depthEdge);
+  let normalEdge = smoothstep(0.024, 0.20, normalDelta);
+  let depthEdge = smoothstep(0.007, 0.032, depthDelta);
+  let coverageEdge = (1.0 - smoothstep(0.48, 0.98, sampleValue.a)) * 0.92;
+  return max(max(normalEdge, depthEdge), coverageEdge);
 }
 
 @fragment
@@ -174,9 +208,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let center = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, fragmentInputs.vUV, 0.0);
   var edge = 0.0;
 
-  if (center.a >= 0.12 && uniforms.outlineStrength > 0.001) {
-    let centerNormal = normalize(center.rgb * 2.0 - vec3f(1.0));
-    let centerDepth = clamp((center.a - 0.25) / 0.75, 0.0, 1.0);
+  let centerCoverage = smoothstep(0.025, 0.50, center.a);
+  if (center.a >= 0.015 && uniforms.outlineStrength > 0.001) {
+    let packedCenter = center.rgb / max(center.a, 0.015);
+    let centerNormal = vehicleInkOctDecode(packedCenter.rg);
+    let centerDepth = packedCenter.b;
 
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
@@ -187,14 +223,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, -uniforms.texelSize.y), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(-uniforms.texelSize.x, uniforms.texelSize.y), centerNormal, centerDepth));
 
-    let detailOffset = uniforms.texelSize * 1.38;
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+    // A one-pixel search radius keeps the ink crisp and slimmer; MSAA coverage
+    // provides the soft edge instead of the old expanded detail taps.
+
   }
 
-  let inkAlpha = clamp(smoothstep(0.12, 0.62, edge) * uniforms.outlineStrength * 0.86, 0.0, 0.86);
+  let inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * uniforms.outlineStrength * 0.72, 0.0, 0.72);
   let inkColor = vec3f(0.004, 0.005, 0.008);
   fragmentOutputs.color = vec4f(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
@@ -486,6 +520,8 @@ export class LegacyVisualEffects {
     this.vehicleInkOriginalMaterials = new Map();
     this.vehicleInkRenderPassCount = 0;
     this.vehicleInkDepthReference = 0;
+    this.vehicleInkMsaaSamples = 1;
+    this.vehicleInkLinearSampling = true;
     this.vehicleInkMaterialsRestored = false;
     this.vehicleInkRestoreCount = 0;
     this.tailMaterial = null;
@@ -1566,7 +1602,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           generateMipMaps: false,
           doNotChangeAspectRatio: true,
           type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
-          samplingMode: Texture.NEAREST_SAMPLINGMODE,
+          samplingMode: Texture.BILINEAR_SAMPLINGMODE,
           generateDepthBuffer: true,
           generateStencilBuffer: false,
           format: Constants.TEXTUREFORMAT_RGBA,
@@ -1579,6 +1615,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       this.vehicleInkRenderTarget.useCameraPostProcesses = false;
       this.vehicleInkRenderTarget.renderParticles = false;
       this.vehicleInkRenderTarget.renderSprites = false;
+      const maxSamples = Number(this.engine.getCaps?.()?.maxMSAASamples ?? 1);
+      this.vehicleInkMsaaSamples = Math.max(1, Math.min(4, maxSamples));
+      this.vehicleInkRenderTarget.samples = this.vehicleInkMsaaSamples;
+      this.vehicleInkMsaaSamples = this.vehicleInkRenderTarget.samples;
       this.vehicleInkRenderTarget.refreshRate = 1;
 
       this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => {
@@ -2034,6 +2074,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
       vehicleOutlineMethod: "screen-space-normal-depth",
       vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
+      vehicleOutlineMsaaSamples: Number(this.vehicleInkMsaaSamples ?? 1),
+      vehicleOutlineLinearSampling: Boolean(this.vehicleInkLinearSampling),
       vehicleOutlineDepthReference: Number(this.vehicleInkDepthReference.toFixed(3)),
       vehicleOutlineRenderTargetReady: Boolean(this.vehicleInkRenderTarget?.isReady?.()),
       vehicleOutlinePostProcessCreated: Boolean(this.vehicleInkPostProcess),
