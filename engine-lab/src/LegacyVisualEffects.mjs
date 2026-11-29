@@ -926,9 +926,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Use one emissive-texture pass only. The generated alpha map already
     // contains the full eight-ray profile; tinting it through emissiveColor
     // keeps saturated amber/red/blue hues without a second white copy.
-    flareMaterial.diffuseTexture = null;
+    // The diffuse sampler carries only the cutout alpha; black diffuse
+    // colour prevents a second RGB contribution. The emissive sampler draws
+    // the single tinted optical profile.
+    flareMaterial.diffuseTexture = sourceTexture;
     flareMaterial.emissiveTexture = sourceTexture;
-    flareMaterial.useAlphaFromEmissiveTexture = true;
+    flareMaterial.useAlphaFromDiffuseTexture = true;
     flareMaterial.diffuseColor.copyFrom(Color3.Black());
     flareMaterial.specularColor = Color3.Black();
     flareMaterial.backFaceCulling = false;
