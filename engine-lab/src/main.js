@@ -1280,11 +1280,15 @@ async function boot() {
     labState.bridgeCrossings = environment.bridgeClassification.crossings;
 
     scene.onAfterRenderObservable.add(() => {
+      // Synchronize the physical chassis, suspension and animated pop-up
+      // optics before sampling their flare anchors. Previously the FX update
+      // ran first and projected the previous frame's mesh transforms.
+      if (vehicle) vehicle.syncVisuals();
       visualEffects?.update(vehicle);
       if (visualEffects) labState.legacyEffects = visualEffects.getStatus();
       frameCounter += 1;
       if(vehicle){
-        vehicle.syncVisuals();const t=vehicle.getTelemetry();
+        const t=vehicle.getTelemetry();
         labState.vehicleX=t.x;labState.vehicleY=t.y;labState.vehicleZ=t.z;labState.vehicleSpeedKmh=t.speedKmh;
         labState.vehicleBodyMass=t.bodyMass;labState.vehicleGravityFactor=t.gravityFactor;
         labState.vehiclePhysicsStep=t.physicsStep;labState.vehiclePhysicsSubStep=t.physicsSubStep;
