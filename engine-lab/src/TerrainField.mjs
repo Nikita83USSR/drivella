@@ -88,7 +88,7 @@ const TUNNEL_CORRIDOR_CELL_SIZE = 32;
 const TUNNEL_CORRIDOR_RADIUS = 22;
 // The terrain render mesh remains intact as the mountain roof. Only the
 // separate Havok terrain collider omits cells inside this bore safety radius.
-export const TUNNEL_COLLISION_CLEAR_RADIUS = 9.35;
+export const TUNNEL_COLLISION_CLEAR_RADIUS = 18.5;
 // Portal windows are cut from the visible heightfield surface. The actual
 // tunnel ceiling remains the dark, lined bore below; the rest of the mountain
 // roof is kept intact and is hidden from the inside by front-face culling.
