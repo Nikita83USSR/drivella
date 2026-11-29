@@ -188,7 +188,7 @@ let tunnelLiningSegments = 0;
 let tunnelLiningPanels = 0;
 let tunnelFloorSegments = 0;
 let tunnelFloorColliderTriangles = 0;
-let taperedBoreCount = 0;
+let fullHeightBoreCount = 0;
 for (const tunnel of tunnels) {
   const sample = tunnel.path[Math.floor(tunnel.path.length / 2)];
   assert.ok(isInsideTunnelCorridor(sample.x, sample.z),
@@ -239,12 +239,12 @@ for (const tunnel of tunnels) {
     `${tunnel.id} exit portal must be placed at the real bore opening`);
   assert.ok(tunnel.borePath.every((point) =>
     point.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001
-    && point.boreHeadroom >= TUNNEL_VEHICLE_CLEARANCE - 0.001
+    && point.boreHeadroom >= TUNNEL_CLEAR_HEIGHT - 0.001
     && point.boreHeadroom <= TUNNEL_CLEAR_HEIGHT
     && point.boreHeadroom <= point.cover - TUNNEL_ROOF_MARGIN + 0.001
   ), `${tunnel.id} tapered bore must preserve vehicle headroom while respecting the natural mountain roof`);
-  if (tunnel.borePath.some((point) => point.boreHeadroom < TUNNEL_CLEAR_HEIGHT - 0.1)) {
-    taperedBoreCount += 1;
+  if (tunnel.borePath.every((point) => point.boreHeadroom >= TUNNEL_CLEAR_HEIGHT - 0.001)) {
+    fullHeightBoreCount += 1;
   }
   assert.ok(tunnel.startBoreStopCover < TUNNEL_PORTAL_MIN_COVER
       && tunnel.endBoreStopCover < TUNNEL_PORTAL_MIN_COVER,
@@ -255,7 +255,7 @@ for (const tunnel of tunnels) {
     `${tunnel.id} exit must extend until natural terrain clears the vehicle envelope`);
   assert.ok(tunnel.start.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001
       && tunnel.end.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001,
-    `${tunnel.id} both lined portals must retain a tapered but drivable opening`);
+    `${tunnel.id} both lined portals must retain the full designed tunnel height`);
   assert.ok(tunnel.start.portalBoundary && tunnel.end.portalBoundary,
     `${tunnel.id} portal positions must be interpolated at the actual rock/air intersection`);
   assert.ok(Math.abs(tunnel.start.cover - TUNNEL_PORTAL_MIN_COVER) < 0.001
@@ -391,10 +391,10 @@ assert.ok(tunnelFloorSegments >= tunnelLiningSegments * 2,
   "every tunnel segment must add two walkable shoulder apron strips");
 assert.ok(tunnelFloorColliderTriangles > tunnelFloorSegments * 2,
   "the open-ended tunnel collision shell must contain the roof, sidewalls and apron support");
-assert.ok(taperedBoreCount > 0,
-  "the route should exercise gradual arch tapering where mountain cover decreases progressively");
+assert.equal(fullHeightBoreCount, tunnels.length,
+  "every tunnel bore and both portals must keep the full designed headroom instead of tapering to vehicle height");
 console.log("MOUNTAIN BORE TEST PASS", JSON.stringify({
-  tunnelChunks, tunnelSegments, boreSegments, taperedBoreCount, tunnelPortals, tunnelRibs,
+  tunnelChunks, tunnelSegments, boreSegments, fullHeightBoreCount, tunnelPortals, tunnelRibs,
   tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels,
   tunnelFloorSegments, tunnelFloorColliderTriangles
 }));
