@@ -198,8 +198,10 @@ try {
         && effects?.vehicleOutlineCoverageTargetReady === true
         && effects?.vehicleOutlineCoverageRenderListCount === effects?.vehicleOutlineMeshCount
         && effects?.vehicleOutlineCoveragePassCount > 0
-        && effects?.vehicleOutlineLinearSampling === false
-        && effects?.vehicleOutlineMaskSampling === "nearest-normal-depth+separate-msaa-coverage"
+        && effects?.vehicleOutlineNormalDepthSampling === "nearest"
+        && effects?.vehicleOutlineCoverageSampling === "bilinear"
+        && effects?.vehicleOutlineLinearSampling === true
+        && effects?.vehicleOutlineMaskSampling === "nearest-normal-depth+bilinear-msaa-coverage"
         && effects?.vehicleOutlineSampleRadiusPixels === 0.92
         && effects?.vehicleOutlineInkOpacity === 0.84
         && effects?.vehicleMirrorMeshCount === 2
@@ -343,8 +345,10 @@ try {
       || illuminatedHeadlights.vehicleOutlineCoverageTargetReady !== true
       || illuminatedHeadlights.vehicleOutlineCoverageRenderListCount !== illuminatedHeadlights.vehicleOutlineMeshCount
       || illuminatedHeadlights.vehicleOutlineCoveragePassCount <= 0
-      || illuminatedHeadlights.vehicleOutlineLinearSampling !== false
-      || illuminatedHeadlights.vehicleOutlineMaskSampling !== "nearest-normal-depth+separate-msaa-coverage"
+      || illuminatedHeadlights.vehicleOutlineNormalDepthSampling !== "nearest"
+      || illuminatedHeadlights.vehicleOutlineCoverageSampling !== "bilinear"
+      || illuminatedHeadlights.vehicleOutlineLinearSampling !== true
+      || illuminatedHeadlights.vehicleOutlineMaskSampling !== "nearest-normal-depth+bilinear-msaa-coverage"
       || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.92
       || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.84
       || illuminatedHeadlights.vehicleMirrorMeshCount !== 2
