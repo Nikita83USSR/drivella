@@ -83,7 +83,10 @@ export function rawTerrainHeight(x, z) {
 let roadElevationProfile = null;
 
 const TUNNEL_CORRIDOR_CELL_SIZE = 32;
-const TUNNEL_CORRIDOR_RADIUS = 11.4;
+// Tunnel-only terrain cuts are wider than the road so the 4 m terrain mesh
+// cannot interpolate a steep mountain edge back into the vehicle envelope.
+const TUNNEL_CORRIDOR_RADIUS = 22;
+const TUNNEL_CUT_CORE_RADIUS = 13.2;
 let tunnelCorridorBuckets = new Map();
 let tunnelCorridorCount = 0;
 
@@ -97,10 +100,11 @@ export function registerTunnelCorridors(tunnels) {
   let segmentCount = 0;
 
   for (const tunnel of tunnels) {
-    if (!Array.isArray(tunnel.path) || tunnel.path.length < 2) continue;
-    for (let index = 0; index < tunnel.path.length - 1; index += 1) {
-      const a = tunnel.path[index];
-      const b = tunnel.path[index + 1];
+    const corridorPath = Array.isArray(tunnel.cutPath) ? tunnel.cutPath : tunnel.path;
+    if (!Array.isArray(corridorPath) || corridorPath.length < 2) continue;
+    for (let index = 0; index < corridorPath.length - 1; index += 1) {
+      const a = corridorPath[index];
+      const b = corridorPath[index + 1];
       const segment = { a, b };
       const minCellX = Math.floor((Math.min(a.x, b.x) - TUNNEL_CORRIDOR_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
       const maxCellX = Math.floor((Math.max(a.x, b.x) + TUNNEL_CORRIDOR_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
@@ -265,15 +269,19 @@ export function terrainHeight(x, z) {
 
   const rawHeight = rawTerrainHeight(x, z);
   const nearest = nearestMainRouteSegment(x, z);
-  if (!nearest || nearest.distance >= ROAD_PROFILE_BLEND_RADIUS) return rawHeight;
+  if (!nearest) return rawHeight;
 
-  // Cut detected overhung mountain sections into open-air road passes.
-  // The road centre and shoulders follow the grade-limited route profile;
-  // the existing smooth blend out to ROAD_PROFILE_BLEND_RADIUS forms natural
-  // cut slopes while leaving the surrounding mountain terrain untouched.
+  // Tunnel cuts use their own wider, extended corridor. This keeps the
+  // mountain shoulder outside the vehicle envelope even between 4 m terrain
+  // mesh vertices, and carries the excavation beyond both visible portals.
+  const inTunnelCorridor = isInsideTunnelCorridor(x, z);
+  const coreRadius = inTunnelCorridor ? TUNNEL_CUT_CORE_RADIUS : ROAD_PROFILE_CORE_RADIUS;
+  const blendRadius = inTunnelCorridor ? TUNNEL_CORRIDOR_RADIUS : ROAD_PROFILE_BLEND_RADIUS;
+  if (nearest.distance >= blendRadius) return rawHeight;
+
   // River/lake channels remain excluded because raised decks must stay above
   // the water surface rather than being buried in an earth embankment.
-  const water = getNearestWaterFeature(x, z, ROAD_PROFILE_BLEND_RADIUS + 0.2);
+  const water = getNearestWaterFeature(x, z, blendRadius + 0.2);
   if (water) {
     const crossingReach = water.kind === "river"
       ? 6.2 + water.halfWidth + 2.4
@@ -282,9 +290,8 @@ export function terrainHeight(x, z) {
   }
 
   const routeHeight = roadProfileHeightAtNearest(nearest);
-  if (nearest.distance <= ROAD_PROFILE_CORE_RADIUS) return routeHeight;
-  const blendT = (nearest.distance - ROAD_PROFILE_CORE_RADIUS)
-    / (ROAD_PROFILE_BLEND_RADIUS - ROAD_PROFILE_CORE_RADIUS);
+  if (nearest.distance <= coreRadius) return routeHeight;
+  const blendT = (nearest.distance - coreRadius) / (blendRadius - coreRadius);
   const smoothBlend = blendT * blendT * (3 - 2 * blendT);
   const weight = 1 - smoothBlend;
   return rawHeight + (routeHeight - rawHeight) * weight;
