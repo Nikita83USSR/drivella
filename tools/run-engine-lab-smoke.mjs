@@ -78,13 +78,15 @@ try {
     const state = window.__DRIVELLA_LAB__;
     return {
       ready: state?.legacyEffectsReady === true,
+      renderer: state?.renderer ?? null,
       effects: state?.legacyEffects ?? null,
       frames: state?.frames ?? 0
     };
   });
   const requiredEffects = ["bloomSupported", "ssao", "shadows", "sun", "sunFogExcluded", "atmosphere", "godRays", "lensFlares", "underglow", "outlines"];
   const missingEffects = requiredEffects.filter((name) => initialEffects.effects?.[name] !== true);
-  if (!initialEffects.ready || missingEffects.length || initialEffects.effects?.bloom !== false
+  if (!initialEffects.ready || !initialEffects.renderer?.startsWith("WebGL")
+      || missingEffects.length || initialEffects.effects?.bloom !== false
       || initialEffects.effects?.reflections !== false || initialEffects.effects?.reflectionsSupported !== true) {
     throw new Error("Native visual-effects stack did not initialize with the expected SSR-on-demand profile: "
       + JSON.stringify({ initialEffects, missingEffects }));
