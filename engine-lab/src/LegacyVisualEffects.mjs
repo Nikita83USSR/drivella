@@ -923,11 +923,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const flareMaterial = new StandardMaterial("drivella-lamp-flare-" + name, this.scene);
     flareMaterial.disableLighting = true;
     const sourceTexture = this.lampFlareTexture;
-    flareMaterial.diffuseTexture = sourceTexture;
-    flareMaterial.emissiveTexture = null;
-    // One tinted diffuse/additive pass only. A second emissive copy and the
-    // GlowLayer were washing amber/red optics toward white.
-    flareMaterial.useAlphaFromDiffuseTexture = true;
+    // Use one emissive-texture pass only. The generated alpha map already
+    // contains the full eight-ray profile; tinting it through emissiveColor
+    // keeps saturated amber/red/blue hues without a second white copy.
+    flareMaterial.diffuseTexture = null;
+    flareMaterial.emissiveTexture = sourceTexture;
+    flareMaterial.useAlphaFromEmissiveTexture = true;
+    flareMaterial.diffuseColor.copyFrom(Color3.Black());
     flareMaterial.specularColor = Color3.Black();
     flareMaterial.backFaceCulling = false;
     flareMaterial.alpha = 1;
@@ -1167,8 +1169,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             sourceColor.b / colorPeak
           )
           : fallbackColor;
-      item.flareMaterial.diffuseColor.copyFrom(flareColor.scale(intensity));
-      item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
+      item.flareMaterial.diffuseColor.copyFrom(Color3.Black());
+      item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(intensity));
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
 
       // Render the same eight-ray alpha map as a camera-facing 3D quad.
