@@ -592,7 +592,7 @@ try {
     || state.terrainColliderMeshCount < 1
     || state.terrainColliderBodyCount !== state.terrainColliderMeshCount
     || state.terrainCollisionHoleChunks < 1
-    || state.terrainCollisionHoleTriangles < 0
+    || state.terrainCollisionHoleTriangles <= 0
     || state.terrainColliderInvalidBodyCount !== 0
   ) {
     throw new Error("Havok must bind every loaded terrain chunk to its dedicated tunnel-cut collision mesh: " + JSON.stringify(state));
