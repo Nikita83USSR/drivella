@@ -603,16 +603,17 @@ export class VehicleController{
   const p=this.chassis.position,v=this.aggregate.body.getLinearVelocity(),massProperties=this.aggregate.body.getMassProperties(),gravityFactor=this.aggregate.body.getGravityFactor(),e=(this.chassis.rotationQuaternion??Quaternion.Identity()).toEulerAngles();
   const matrix=this.bodyMatrix(),angular=this.aggregate.body.getAngularVelocity(),yaw=this.yawOf(matrix);
   const pitchAxis=Vector3.TransformNormal(Vector3.Right(),matrix).normalize(),pitchRate=Vector3.Dot(angular,pitchAxis);
+  const suspensionUp=Vector3.TransformNormal(Vector3.Up(),matrix).normalize(),suspensionDown=suspensionUp.scale(-1);
   const motion=calculateVehicleMotionTelemetry(v,yaw,angular.y);
-  const wheels=WHEELS.map(w=>{const c=this.wheelContacts.get(w.key),anchor=Vector3.TransformCoordinates(this.wheelMount(w),matrix),centre=this.wheelPivots.get(w.key)?.position;return {
+  const wheels=WHEELS.map(w=>{const c=this.wheelContacts.get(w.key),anchor=Vector3.TransformCoordinates(this.wheelMount(w),matrix),centre=this.wheelPivots.get(w.key)?.position,travel=c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max,expectedCentre=anchor.add(suspensionDown.scale(travel));return {
    key:w.key,axle:w.axle,contact:Boolean(c?.hit),compression:Number((c?.compression??0).toFixed(4)),
    springForce:Number((c?.springForce??0).toFixed(1)),springCompressionForce:Number((c?.springCompressionForce??0).toFixed(1)),
    damperForce:Number((c?.damperForce??0).toFixed(1)),bumpForce:Number((c?.bumpForce??0).toFixed(1)),rawSpringForce:Number((c?.rawSpringForce??0).toFixed(1)),
    anchorX:Number(anchor.x.toFixed(3)),anchorY:Number(anchor.y.toFixed(3)),anchorZ:Number(anchor.z.toFixed(3)),
    wheelCenterX:Number((centre?.x??anchor.x).toFixed(3)),wheelCenterY:Number((centre?.y??anchor.y-P.max).toFixed(3)),wheelCenterZ:Number((centre?.z??anchor.z).toFixed(3)),
-   lateralOffset:Number(Math.hypot((centre?.x??anchor.x)-anchor.x,(centre?.z??anchor.z)-anchor.z).toFixed(4)),
+   lateralOffset:Number((centre?Vector3.Distance(centre,expectedCentre):0).toFixed(4)),
    suspensionTravel:Number((c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max).toFixed(4)),supportOnly:Boolean(c?.support),
-   suspensionLength:Number((c?.suspensionLength??P.max).toFixed(4)),pointVelocityY:Number((c?.pointVelocityY??0).toFixed(4)),
+   suspensionLength:Number((c?.suspensionLength??P.max).toFixed(4)),pointVelocityY:Number((c?.pointVelocityY??0).toFixed(4)),suspensionVelocity:Number((c?.suspensionVelocity??c?.pointVelocityY??0).toFixed(4)),
    steering:Number((c?.steerAngle??0).toFixed(4)),
    lateralSpeed:Number((c?.lateralSpeed??0).toFixed(3)),longitudinalSpeed:Number((c?.longitudinalSpeed??0).toFixed(3)),
    longitudinalForce:Number((c?.longitudinalForce??0).toFixed(1)),lateralForce:Number((c?.lateralForce??0).toFixed(1)),
