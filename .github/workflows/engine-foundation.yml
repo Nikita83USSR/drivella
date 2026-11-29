@@ -16,6 +16,7 @@ on:
       - 'tools/test-neon-palette.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
+      - 'tools/test-tunnel-network.mjs'
       - 'tools/test-drive-audio.mjs'
       - '.github/workflows/engine-foundation.yml'
   pull_request:
@@ -28,6 +29,7 @@ on:
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
+      - 'tools/test-tunnel-network.mjs'
       - 'tools/test-drive-audio.mjs'
       - '.github/workflows/engine-foundation.yml'
 
@@ -57,6 +59,8 @@ jobs:
         run: node tools/test-road-curbs.mjs
       - name: Verify the terrain grid stays clear of the road corridor
         run: node tools/test-road-grid-mask.mjs
+      - name: Verify full-height dark tunnel lining and portals
+        run: node tools/test-tunnel-network.mjs
       - name: Verify restored numbered music and vehicle audio
         run: node tools/test-drive-audio.mjs
       - name: Install pinned engine and build dependencies
@@ -104,6 +108,7 @@ jobs:
               node tools/test-neon-palette.mjs
               node tools/test-road-curbs.mjs
               node tools/test-road-grid-mask.mjs
+              node tools/test-tunnel-network.mjs
               node tools/test-vehicle-controller.mjs
               # npm install above can prune Playwright because it is a CI-only --no-save dependency.
               npm install --no-save --no-audit --no-fund playwright
