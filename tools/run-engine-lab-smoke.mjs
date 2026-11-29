@@ -503,6 +503,12 @@ try {
     neonGlowReady: window.__DRIVELLA_LAB__.neonGlowReady,
     terrainGridChunks: window.__DRIVELLA_LAB__.terrainGridChunks,
     terrainGridMeshCount: window.__DRIVELLA_LAB__.terrainGridMeshCount,
+    terrainColliderMeshCount: window.__DRIVELLA_LAB__.terrainColliderMeshCount,
+    terrainColliderBodyCount: window.__DRIVELLA_LAB__.terrainColliderBodyCount,
+    terrainCollisionHoleChunks: window.__DRIVELLA_LAB__.terrainCollisionHoleChunks,
+    terrainCollisionHoleTriangles: window.__DRIVELLA_LAB__.terrainCollisionHoleTriangles,
+    terrainColliderInvalidBodyCount: window.__DRIVELLA_LAB__.terrainColliderInvalidBodyCount,
+    terrainColliderBindingValid: window.__DRIVELLA_LAB__.terrainColliderBindingValid,
     renderer: window.__DRIVELLA_LAB__.renderer,
     frames: window.__DRIVELLA_LAB__.frames,
     legacyEffectsReady: window.__DRIVELLA_LAB__.legacyEffectsReady,
@@ -581,6 +587,22 @@ try {
   if (state.neonGlowReady !== true || state.terrainGridChunks < 1 || state.terrainGridMeshCount < 1) {
     throw new Error("Neon scene presentation did not initialize a glow layer and terrain grid: " + JSON.stringify(state));
   }
+  if (
+    state.terrainColliderBindingValid !== true
+    || state.terrainColliderMeshCount < 1
+    || state.terrainColliderBodyCount !== state.terrainColliderMeshCount
+    || state.terrainCollisionHoleChunks < 1
+    || state.terrainCollisionHoleTriangles < 0
+    || state.terrainColliderInvalidBodyCount !== 0
+  ) {
+    throw new Error("Havok must bind every loaded terrain chunk to its dedicated tunnel-cut collision mesh: " + JSON.stringify(state));
+  }
+  console.log("TERRAIN COLLIDER BINDING PASS", JSON.stringify({
+    terrainColliderMeshCount: state.terrainColliderMeshCount,
+    terrainColliderBodyCount: state.terrainColliderBodyCount,
+    terrainCollisionHoleChunks: state.terrainCollisionHoleChunks,
+    terrainCollisionHoleTriangles: state.terrainCollisionHoleTriangles
+  }));
   if(state.frames<30)throw new Error("Render loop did not advance enough frames.");
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
