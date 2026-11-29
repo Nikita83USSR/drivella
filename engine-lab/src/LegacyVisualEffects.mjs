@@ -940,7 +940,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const anchorPosition = localCenter.clone().addInPlace(localNormal.clone().scaleInPlace(anchorOffset));
     const sourceMaterial = name.startsWith("tail-") ? this.tailMaterial : (sourceParent.material ?? null);
     const item = {
-      name, plane, sourceParent, sourceMaterial, flareMaterial, anchorPosition, kind, radiusPixels,
+      name, plane, sourceParent, sourceMaterial, flareMaterial, anchorPosition,
+      sourceCenterLocal: localCenter.clone(), kind, radiusPixels,
       intensity: 0, anchorError: Infinity, sourceResolved: false, flareColor: [1, 1, 1]
     };
     this.lampFlareObjects.push(item);
@@ -952,7 +953,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const vehicle = this.vehicle;
     const localCenter = (mesh) => {
       mesh?.computeWorldMatrix?.(true);
-      const center = mesh?.getBoundingInfo?.()?.boundingBox?.center;
+      // BoundingBox.center is already in world space. These anchors are stored
+      // in the source mesh's local frame and transformed exactly once below,
+      // so using center here applies the source transform twice and lifts the
+      // diffraction stars away from the actual lamp lenses.
+      const center = mesh?.getBoundingInfo?.()?.boundingBox?.centerLocal;
       return center?.clone?.() ?? Vector3.Zero();
     };
 
@@ -1177,12 +1182,22 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   getLampFlareAnchorDiagnostics() {
     return this.lampFlareObjects.map((item) => {
       const expectedTexture = this.lampFlareTexture;
+      const sourceCenterWorld = item.sourceParent && item.sourceCenterLocal
+        ? Vector3.TransformCoordinates(item.sourceCenterLocal, item.sourceParent.getWorldMatrix())
+        : null;
+      const flareWorld = item.worldPosition
+        ? new Vector3(item.worldPosition[0], item.worldPosition[1], item.worldPosition[2])
+        : null;
+      const sourceLensDistance = sourceCenterWorld && flareWorld
+        ? Vector3.Distance(sourceCenterWorld, flareWorld)
+        : Infinity;
       return {
         name: item.name,
         source: item.sourceParent?.name ?? "",
         sourceResolved: Boolean(item.sourceResolved),
         position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
         error: Number((item.anchorError ?? Infinity).toFixed(6)),
+        sourceLensDistance: Number(sourceLensDistance.toFixed(5)),
         visible: Number(item.intensity ?? 0) > 0.035,
         radiusPixels: item.radiusPixels,
         intensity: Number((item.intensity ?? 0).toFixed(3)),
