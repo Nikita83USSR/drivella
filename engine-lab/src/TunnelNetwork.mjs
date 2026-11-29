@@ -4,7 +4,13 @@ import { getNearestWaterFeature } from "./HydrologyField.mjs";
 export const TUNNEL_CHUNK_SIZE = 128;
 export const TUNNEL_CLEAR_WIDTH = 16.8;
 export const TUNNEL_CLEAR_HEIGHT = 7.15;
-export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + 0.45;
+export const TUNNEL_ROOF_MARGIN = 0.45;
+// Keep the bore open until a vehicle-sized vertical envelope is available.
+// The arch tapers to this clearance instead of ending at full-height cover.
+export const TUNNEL_VEHICLE_CLEARANCE = 2.5;
+export const TUNNEL_PORTAL_MIN_COVER = TUNNEL_VEHICLE_CLEARANCE + TUNNEL_ROOF_MARGIN;
+export const TUNNEL_COLLISION_EXIT_CLEARANCE = TUNNEL_VEHICLE_CLEARANCE;
+export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN;
 export const TUNNEL_LINING_RADIUS = 8.4;
 export const TUNNEL_PORTAL_RADIUS = 10.2;
 export const TUNNEL_CORRIDOR_RADIUS = 11.4;
@@ -146,48 +152,65 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     if (length < minLength || maxCover < minInteriorCover || minCover < minPortalCover - 0.01) continue;
 
     const path = indices.map((index) => samples[index]);
-    // Extend the lined bore outward until the mountain roof has enough
-    // clearance for a vehicle, instead of assuming a fixed number of samples.
-    // Water approaches stop extension so a tunnel never absorbs a bridge.
+    // Continue the bore until natural rock cover is almost gone, not merely
+    // until a full-height tunnel roof no longer fits. The lining height is
+    // stored per sample and smoothly tapers toward the vehicle clearance.
     const maxPortalExtensionSamples = Math.min(128, Math.max(0, samples.length - indices.length - 2));
-    const collisionGuardSamples = 2;
     const startBoreExtension = [];
     const endBoreExtension = [];
     let startBoreStopReason = "extension-limit";
     let endBoreStopReason = "extension-limit";
+    let startBoreStopCover = null;
+    let endBoreStopCover = null;
     for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[0] - offset + samples.length) % samples.length];
-      if (candidate.cover < TUNNEL_MIN_ROOF_COVER) {
-        startBoreStopReason = "headroom-clear";
+      if (candidate.cover < TUNNEL_PORTAL_MIN_COVER) {
+        startBoreStopReason = "vehicle-clearance";
+        startBoreStopCover = candidate.cover;
         break;
       }
-      // A river approach does not end a bore while the natural mountain roof
-      // still covers the road. It may become a tunnel-to-bridge transition.
       startBoreExtension.unshift(candidate);
     }
     for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[indices.length - 1] + offset) % samples.length];
-      if (candidate.cover < TUNNEL_MIN_ROOF_COVER) {
-        endBoreStopReason = "headroom-clear";
+      if (candidate.cover < TUNNEL_PORTAL_MIN_COVER) {
+        endBoreStopReason = "vehicle-clearance";
+        endBoreStopCover = candidate.cover;
         break;
       }
       endBoreExtension.push(candidate);
     }
-    const borePath = [...startBoreExtension, ...path, ...endBoreExtension];
+    const borePath = [...startBoreExtension, ...path, ...endBoreExtension].map((sample) => ({
+      ...sample,
+      boreHeadroom: Math.min(TUNNEL_CLEAR_HEIGHT, sample.cover - TUNNEL_ROOF_MARGIN)
+    }));
 
-    // Add a short extra terrain-collider guard beyond each lined portal. These
-    // two guard samples are not visible lining; they only prevent the 4 m
-    // terrain collision grid from leaving a lip at the entrance or exit.
+    // Keep the separate terrain collision hole beyond the last lined arch
+    // until the natural terrain is low enough to restore collision safely.
+    // This guard is dynamic too; a fixed two-sample tail is not reliable on
+    // steep or procedurally generated mountain exits.
     const startCollisionGuard = [];
     const endCollisionGuard = [];
-    for (let offset = 1; offset <= collisionGuardSamples; offset += 1) {
+    let startCollisionStopReason = "extension-limit";
+    let endCollisionStopReason = "extension-limit";
+    let startCollisionStopCover = null;
+    let endCollisionStopCover = null;
+    for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[0] - startBoreExtension.length - offset + samples.length * 2) % samples.length];
-      if (isWaterApproach(candidate)) break;
+      if (candidate.cover <= TUNNEL_COLLISION_EXIT_CLEARANCE) {
+        startCollisionStopReason = "vehicle-clearance";
+        startCollisionStopCover = candidate.cover;
+        break;
+      }
       startCollisionGuard.unshift(candidate);
     }
-    for (let offset = 1; offset <= collisionGuardSamples; offset += 1) {
+    for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[indices.length - 1] + endBoreExtension.length + offset) % samples.length];
-      if (isWaterApproach(candidate)) break;
+      if (candidate.cover <= TUNNEL_COLLISION_EXIT_CLEARANCE) {
+        endCollisionStopReason = "vehicle-clearance";
+        endCollisionStopCover = candidate.cover;
+        break;
+      }
       endCollisionGuard.push(candidate);
     }
     const cutPath = [...startCollisionGuard, ...borePath, ...endCollisionGuard];
@@ -210,6 +233,12 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       endBoreExtensionSamples: endBoreExtension.length,
       startBoreStopReason,
       endBoreStopReason,
+      startBoreStopCover,
+      endBoreStopCover,
+      startCollisionStopReason,
+      endCollisionStopReason,
+      startCollisionStopCover,
+      endCollisionStopCover,
       cutStartExtensionSamples: startCollisionGuard.length + startBoreExtension.length,
       cutEndExtensionSamples: endCollisionGuard.length + endBoreExtension.length,
       cutPortalStartIndex: startCollisionGuard.length,
@@ -245,7 +274,25 @@ function addQuad(geometry, origin, a, b, c, d, color) {
   geometry.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-function tunnelArch(sample, radius = TUNNEL_LINING_RADIUS, rise = TUNNEL_CLEAR_HEIGHT - 2.15, baseOffset = 2.15, divisions = 12) {
+function tunnelArch(
+  sample,
+  radius = TUNNEL_LINING_RADIUS,
+  divisions = 12,
+  maxHeight = null,
+  roofMargin = TUNNEL_ROOF_MARGIN
+) {
+  const targetHeight = Number.isFinite(maxHeight)
+    ? maxHeight
+    : (sample.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT);
+  const roofLimitedHeight = Number.isFinite(sample.cover)
+    ? sample.cover - roofMargin
+    : targetHeight;
+  const archHeight = Math.max(
+    TUNNEL_VEHICLE_CLEARANCE,
+    Math.min(targetHeight, roofLimitedHeight)
+  );
+  const baseOffset = Math.min(2.15, archHeight * 0.48);
+  const rise = Math.max(0.2, archHeight - baseOffset);
   const points = [];
   for (let index = 0; index <= divisions; index += 1) {
     const angle = (index / divisions) * Math.PI;
@@ -268,8 +315,13 @@ function tunnelSideBottom(sample, side, radius = TUNNEL_LINING_RADIUS) {
 }
 
 function addTunnelPortal(geometry, origin, sample) {
-  const inner = tunnelArch(sample, TUNNEL_LINING_RADIUS, TUNNEL_CLEAR_HEIGHT - 2.15, 2.15, 16);
-  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 6.6, 2.15, 16);
+  const inner = tunnelArch(sample, TUNNEL_LINING_RADIUS, 16);
+  const outerHeight = Math.min(
+    TUNNEL_CLEAR_HEIGHT + 0.85,
+    (sample.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) + 0.65,
+    (sample.cover ?? TUNNEL_CLEAR_HEIGHT + 1) - 0.12
+  );
+  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 16, outerHeight, 0.12);
   for (let index = 0; index < inner.length - 1; index += 1) {
     addQuad(
       geometry, origin,
@@ -366,14 +418,16 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
 
       // Continuous cyan service strips sit just inside both shoulders.
       for (const side of [-1, 1]) {
+        const lightHeightA = Math.min(4.25, (a.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
+        const lightHeightB = Math.min(4.25, (b.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
         const lightA = {
           x: a.x + a.normalX * side * 7.45,
-          y: a.y + 4.25,
+          y: a.y + lightHeightA,
           z: a.z + a.normalZ * side * 7.45
         };
         const lightB = {
           x: b.x + b.normalX * side * 7.45,
-          y: b.y + 4.25,
+          y: b.y + lightHeightB,
           z: b.z + b.normalZ * side * 7.45
         };
         const thickness = 0.12;
@@ -385,8 +439,8 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
 
       // Reinforced transverse ribs repeat every ~13 m along the tunnel.
       if (index % 4 === 0) {
-        const ribOuter = tunnelArch(a, TUNNEL_LINING_RADIUS + 0.28, TUNNEL_CLEAR_HEIGHT - 2.08, 2.08, 12);
-        const ribInner = tunnelArch(a, TUNNEL_LINING_RADIUS - 0.12, TUNNEL_CLEAR_HEIGHT - 2.15, 2.15, 12);
+        const ribOuter = tunnelArch(a, TUNNEL_LINING_RADIUS + 0.28, 12);
+        const ribInner = tunnelArch(a, TUNNEL_LINING_RADIUS - 0.12, 12);
         for (let ring = 0; ring < ribInner.length - 1; ring += 1) {
           addQuad(
             geometry, origin,
@@ -415,7 +469,7 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
 export function getTunnelStats(tunnels) {
   return {
     count: tunnels.length,
-    totalLength: tunnels.reduce((sum, tunnel) => sum + tunnel.length, 0),
+    totalLength: tunnels.reduce((sum, tunnel) => sum + (tunnel.boreLength ?? tunnel.length), 0),
     portalCount: tunnels.length * 2,
     totalSamples: tunnels.reduce((sum, tunnel) => sum + tunnel.sampleCount, 0),
     minCover: tunnels.length ? Math.min(...tunnels.map((tunnel) => tunnel.minCover)) : null,
