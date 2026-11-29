@@ -195,6 +195,8 @@ try {
         && effects?.vehicleOutlineMsaaSamples >= 2
         && effects?.vehicleOutlineMsaaSamples <= 4
         && effects?.vehicleOutlineLinearSampling === true
+        && effects?.vehicleOutlineSampleRadiusPixels === 0.5
+        && effects?.vehicleOutlineInkOpacity === 0.68
         && effects?.vehicleOutlineRenderTargetReady === true
         && effects?.vehicleOutlinePostProcessCreated === true
         && effects?.vehicleOutlinePostProcessReady === true
@@ -330,6 +332,8 @@ try {
       || illuminatedHeadlights.vehicleOutlineMsaaSamples < 2
       || illuminatedHeadlights.vehicleOutlineMsaaSamples > 4
       || illuminatedHeadlights.vehicleOutlineLinearSampling !== true
+      || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.5
+      || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.68
       || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
