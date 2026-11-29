@@ -457,6 +457,11 @@ try {
       bodyBottomClearance:s.vehicleRoadBodyBottomClearance,wheelDiagnostics:s.vehicleWheelDiagnostics
     };
   });
+  const setHandbrakeInput=pressed=>page.evaluate(pressed=>{
+    window.dispatchEvent(new KeyboardEvent(pressed?"keydown":"keyup",{
+      key:" ",code:"Space",bubbles:true,cancelable:true
+    }));
+  },pressed);
   const beforeDrive=await sampleVehicle();
   if(beforeDrive.speedKmh>1.0||beforeDrive.parked!==true||beforeDrive.contacts!==4)throw new Error("Vehicle must remain parked with four wheel ray contacts before driver input: "+JSON.stringify(beforeDrive));
   if(Math.abs(beforeDrive.bodyMass-1250)>.5||Math.abs(beforeDrive.gravityFactor-1)>.001)throw new Error("Havok vehicle mass/gravity mismatch: "+JSON.stringify(beforeDrive));
@@ -511,11 +516,13 @@ try {
     null,{timeout:5000});
   await page.waitForTimeout(500);
   handlingSamples.corner=await sampleVehicle();
-  await page.keyboard.down("Space");
+  await setHandbrakeInput(true);
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleHandbrake===true,null,{timeout:3000});
   await page.waitForTimeout(240);
   handlingSamples.handbrake=await sampleVehicle();
   await page.keyboard.up("d");
-  await page.keyboard.up("Space");
+  await setHandbrakeInput(false);
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleHandbrake===false,null,{timeout:3000});
   await page.keyboard.down("a");
   await page.waitForTimeout(450);
   handlingSamples.countersteer=await sampleVehicle();
@@ -551,12 +558,15 @@ try {
   const spinStart=await sampleVehicle();
   await page.keyboard.down("w");
   await page.keyboard.down("d");
-  await page.keyboard.down("Space");
+  await setHandbrakeInput(true);
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleHandbrake===true,null,{timeout:3000});
   await page.waitForTimeout(180);
-  await page.keyboard.up("Space");
+  await setHandbrakeInput(false);
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleHandbrake===false,null,{timeout:3000});
   await page.waitForTimeout(700);
   handlingSamples.spin=await sampleVehicle();
-  await page.keyboard.up("Space");
+  await setHandbrakeInput(false);
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleHandbrake===false,null,{timeout:3000});
   await page.keyboard.up("d");
   await page.keyboard.up("w");
   await page.keyboard.down("s");
