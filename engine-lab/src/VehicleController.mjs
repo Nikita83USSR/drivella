@@ -263,7 +263,20 @@ export class VehicleController{
   this.turnSignalMaterials=new Map([[-1,this.materials.get("turnSignalL")],[1,this.materials.get("turnSignalR")]]);
   this.tailMaterial=this.materials.get("bodyTail");
  }
- buildBody(){for(const [n,pos] of this.model.parts)if(!WHEEL_PARTS.has(n)&&!n.startsWith("movingLampCap")&&!n.startsWith("bodyTailSignal"))triangleMesh(this.scene,"countach-"+n,pos,this.bodyRoot,this.materials.get(n)??this.materials.get("bodyPlastic"));}
+ buildBody(){
+   for(const [name,positions] of this.model.parts){
+    if(WHEEL_PARTS.has(name)||name.startsWith("movingLampCap")||name.startsWith("bodyTailSignal"))continue;
+    const sourceMaterial=this.materials.get(name)??this.materials.get("bodyPlastic");
+    const mesh=triangleMesh(this.scene,"countach-"+name,positions,this.bodyRoot,sourceMaterial);
+    if(name==="sideMirror_bodyPlastic"){
+     mesh.metadata={...(mesh.metadata??{}),isSideMirror:true,mirrorSide:"R"};
+     // The source Countach asset contains one mirror. The legacy renderer
+     // mirrored this exact triangle set to the opposite A-pillar.
+     const leftMirror=triangleMesh(this.scene,"countach-sideMirror_bodyPlastic-left",mirrorX(positions),this.bodyRoot,sourceMaterial);
+     leftMirror.metadata={...(leftMirror.metadata??{}),isSideMirror:true,mirrorSide:"L"};
+    }
+   }
+  }
  buildSignals(){
   // Match the stable DRIVELLA four-lamp Countach bumper layout exactly:
   // amber indicators on the two outer positions and cool-white fog lamps inboard.
