@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { SpatialChunkManager } from "../engine-lab/src/SpatialChunkManager.mjs";
-import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight } from "../engine-lab/src/TerrainField.mjs";
+import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt } from "../engine-lab/src/TerrainField.mjs";
 import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
 import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
@@ -163,6 +163,8 @@ let openCutSegments = 0;
 let tunnelPortals = 0;
 let tunnelRibs = 0;
 let tunnelLightSegments = 0;
+let tunnelLiningSegments = 0;
+let tunnelLiningPanels = 0;
 for (const tunnel of tunnels) {
   const sample = tunnel.path[Math.floor(tunnel.path.length / 2)];
   assert.ok(isInsideTunnelCorridor(sample.x, sample.z),
@@ -174,29 +176,38 @@ for (const tunnel of tunnels) {
   assert.ok(!isInsideTunnelCorridor(
     sample.x + sample.normalX * 24,
     sample.z + sample.normalZ * 24
-  ), `${tunnel.id} open cut must not flatten distant natural terrain`);
+  ), `${tunnel.id} bore must not remove terrain far beyond its safety envelope`);
 
-  // The old setup retained solid mountain terrain over the road. Open cuts
-  // must now expose the grade-limited road profile at the centre and shoulders.
+  // A proper bore preserves the mountain roof visually, but removes the
+  // corresponding static terrain collision cells so the vehicle can pass below.
   const centreRoadY = roadProfileHeightAt(sample.x, sample.z);
-  const carvedCentreY = terrainHeight(sample.x, sample.z);
-  assert.ok(Math.abs(carvedCentreY - centreRoadY) < 0.01,
-    `${tunnel.id} centreline must be carved to the drivable road profile`);
-  assert.ok(rawTerrainHeight(sample.x, sample.z) - carvedCentreY
-      >= TUNNEL_CLEAR_HEIGHT + ROAD_SURFACE_OFFSET - 0.05,
-    `${tunnel.id} must remove the obstructing mountain above the road`);
+  const roofY = rawTerrainHeight(sample.x, sample.z);
+  assert.ok(roofY - centreRoadY >= TUNNEL_CLEAR_HEIGHT + ROAD_SURFACE_OFFSET - 0.05,
+    `${tunnel.id} must retain enough natural rock cover above the road`);
+  assert.ok(Math.abs(terrainHeight(sample.x, sample.z) - roofY) < 0.01,
+    `${tunnel.id} mountain roof must remain in the visible terrain mesh`);
+  assert.equal(terrainCollisionIncludesCellAt(sample.x, sample.z), false,
+    `${tunnel.id} terrain collision mesh must have a hole above the road centreline`);
   for (const side of [-1, 1]) {
     const shoulderX = sample.x + sample.normalX * ROAD_HALF_WIDTH * side;
     const shoulderZ = sample.z + sample.normalZ * ROAD_HALF_WIDTH * side;
-    assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ) - roadProfileHeightAt(shoulderX, shoulderZ)) < 0.01,
-      `${tunnel.id} road shoulders must also be clear of mountain terrain`);
+    assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ) - rawTerrainHeight(shoulderX, shoulderZ)) < 0.01,
+      `${tunnel.id} visible mountain shoulders must be preserved`);
+    assert.equal(terrainCollisionIncludesCellAt(shoulderX, shoulderZ), false,
+      `${tunnel.id} terrain collider must clear both road shoulders`);
   }
+  assert.equal(terrainCollisionIncludesCellAt(
+    sample.x + sample.normalX * 24,
+    sample.z + sample.normalZ * 24
+  ), true, `${tunnel.id} terrain collision must resume outside the bore safety envelope`);
 
-  // Verify the entrance, exit and both extended excavation tails, not only
-  // the tunnel midpoint. The 4 m terrain mesh must not leave a mountain lip
-  // across either portal.
-  assert.ok(tunnel.cutPath.length >= tunnel.path.length + 12,
-    `${tunnel.id} terrain cut must extend six route samples beyond both portals`);
+  // Verify the entrance, exit and both portal extensions, not only the
+  // tunnel midpoint. The roof remains visible but its terrain collider must
+  // stay absent throughout the full vehicle envelope.
+  assert.ok(tunnel.cutPath.length >= tunnel.path.length,
+    `${tunnel.id} bore collision path must include the complete tunnel route`);
+  assert.ok(tunnel.cutStartExtensionSamples >= 0 && tunnel.cutEndExtensionSamples >= 0,
+    `${tunnel.id} bore metadata must report portal extension lengths`);
   const cutProbeIndices = [
     0, 5, 6,
     Math.floor(tunnel.cutPath.length * 0.5),
@@ -207,30 +218,22 @@ for (const tunnel of tunnels) {
   let waterCutProbes = 0;
   for (const probeIndex of new Set(cutProbeIndices)) {
     const cutSample = tunnel.cutPath[probeIndex];
-    const water = getNearestWaterFeature(cutSample.x, cutSample.z, 24);
-    const waterReach = water
-      ? (water.kind === "river" ? 6.2 + water.halfWidth + 2.4 : 6.2 + 3.2)
-      : 0;
-    // Raised bridge approaches intentionally retain their water-channel
-    // terrain and are not part of the mountain excavation.
-    if (water && water.distance <= waterReach) {
-      waterCutProbes += 1;
-      continue;
-    }
     checkedCutProbes += 1;
     assert.ok(isInsideTunnelCorridor(cutSample.x, cutSample.z),
-      `${tunnel.id} extended cut path must be spatially registered at each portal`);
-    const centreError = Math.abs(terrainHeight(cutSample.x, cutSample.z)
-      - roadProfileHeightAt(cutSample.x, cutSample.z));
-    assert.ok(centreError < 0.01,
-      `${tunnel.id} centreline must remain excavated through portal extension probe ${probeIndex} (error ${centreError.toFixed(3)})`);
+      `${tunnel.id} extended bore path must be spatially registered at each portal`);
+    assert.ok(Math.abs(terrainHeight(cutSample.x, cutSample.z)
+      - rawTerrainHeight(cutSample.x, cutSample.z)) < 0.01,
+      `${tunnel.id} mountain roof must remain intact at portal extension probe ${probeIndex}`);
+    assert.equal(terrainCollisionIncludesCellAt(cutSample.x, cutSample.z), false,
+      `${tunnel.id} terrain collider must be removed at portal extension probe ${probeIndex}`);
     for (const side of [-1, 1]) {
       const shoulderX = cutSample.x + cutSample.normalX * ROAD_HALF_WIDTH * side;
       const shoulderZ = cutSample.z + cutSample.normalZ * ROAD_HALF_WIDTH * side;
-      const shoulderError = Math.abs(terrainHeight(shoulderX, shoulderZ)
-        - roadProfileHeightAt(shoulderX, shoulderZ));
-      assert.ok(shoulderError < 0.01,
-        `${tunnel.id} portal extension shoulders must remain open (probe ${probeIndex}, error ${shoulderError.toFixed(3)})`);
+      assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ)
+        - rawTerrainHeight(shoulderX, shoulderZ)) < 0.01,
+        `${tunnel.id} portal extension must preserve the natural mountain roof`);
+      assert.equal(terrainCollisionIncludesCellAt(shoulderX, shoulderZ), false,
+        `${tunnel.id} portal extension collider must clear both shoulders`);
     }
   }
   assert.ok(checkedCutProbes >= 3,
@@ -254,6 +257,8 @@ for (const key of roadStats.chunkKeys) {
   tunnelPortals += geometry.portalCount;
   tunnelRibs += geometry.ribCount;
   tunnelLightSegments += geometry.lightSegments;
+  tunnelLiningSegments += geometry.liningSegmentCount;
+  tunnelLiningPanels += geometry.liningPanelCount;
 }
 assert.ok(tunnelChunks >= 1, "tunnel bores must be generated in streamed world chunks");
 assert.ok(tunnelSegments > 0, "open mountain cuts must cover the detected overhung road sections");
@@ -261,7 +266,14 @@ assert.equal(openCutSegments, tunnelSegments, "every overhung road segment must 
 assert.equal(tunnelPortals, tunnels.length * 2, "every tunnel must have an entrance and an exit portal");
 assert.ok(tunnelRibs > 0, "tunnel bores must have repeated structural ribs");
 assert.ok(tunnelLightSegments > 0, "tunnel interiors must have continuous local light strips");
-console.log("OPEN MOUNTAIN CUT TEST PASS", JSON.stringify({ tunnelChunks, tunnelSegments, openCutSegments, tunnelPortals, tunnelRibs, tunnelLightSegments }));
+assert.equal(tunnelLiningSegments, tunnelSegments,
+  "every tunnel segment must have continuous visual arch lining and side walls");
+assert.ok(tunnelLiningPanels > tunnelLiningSegments * 10,
+  "the bore must include a continuous roof and both side-wall panels between portals");
+console.log("MOUNTAIN BORE TEST PASS", JSON.stringify({
+  tunnelChunks, tunnelSegments, openCutSegments, tunnelPortals, tunnelRibs,
+  tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels
+}));
 
 const bridgeClassification = classifyRoadHydrologyCrossings(roadSamplesA);
 assert.ok(bridgeClassification.crossings.length >= 1, "the main route should classify at least one river/lake crossing");
