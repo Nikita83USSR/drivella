@@ -189,49 +189,25 @@ try {
         && effects?.glassMeshCount === 1
         && effects?.headlampGlowMeshCount === 2
         && effects?.headlampGlowActiveCount === 2
-        && effects?.vehicleOutlineMeshCount >= 14
-        && effects?.vehicleOutlineGroupCount === 5
-        && effects?.vehicleOutlineLayerReady === true
-        && effects?.vehicleOutlineWidth >= 2.2
-        && effects?.vehicleOutlineWidth <= 2.8
-        && effects?.vehicleOutlineOcclusionStrength >= 1
-        && effects?.vehicleOutlineOcclusionEnabled === true
-        && effects?.vehicleOutlineOcclusionThreshold <= 0.00002
-        && effects?.vehicleOutlineMeshNames?.every((name) => (!name.startsWith("countach-popup-") || ["countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].includes(name)) && !name.startsWith("countach-frontDetail_") && name !== "countach-frontLowerPaint" && !name.startsWith("countach-bodyTailSignal") && !name.endsWith("_front_rims") && !name.endsWith("_rear_rims") && !name.endsWith("_front_extra_NoMaterial"))
+        && effects?.vehicleOutlineMethod === "screen-space-normal-depth"
+        && ["GLSL", "WGSL"].includes(effects?.vehicleOutlineShaderLanguage)
+        && effects?.vehicleOutlineRenderTargetReady === true
+        && effects?.vehicleOutlinePostProcessCreated === true
+        && effects?.vehicleOutlinePostProcessReady === true
+        && effects?.vehicleOutlinePostProcessAttached === true
+        && effects?.vehicleOutlineMeshCount >= 20
+        && effects?.vehicleOutlineRenderListCount === effects?.vehicleOutlineMeshCount
+        && effects?.vehicleOutlineRenderPassMeshCount === effects?.vehicleOutlineMeshCount
+        && effects?.vehicleOutlineMeshNames?.includes("countach-bodyPaint")
+        && effects?.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-L")
+        && effects?.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-R")
         && effects?.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length === 4
-        && ["countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => effects?.vehicleOutlineMeshNames?.includes(name))
-        && effects?.vehicleHeadlightCapEdgeDiagnostics?.length === 2
-        && effects?.vehicleHeadlightCapEdgeDiagnostics?.every((cap) => cap.enabled && cap.edgeCount > 0)
-        && effects?.vehicleInnerOutlineLayerReady === true
-        && effects?.vehicleInnerOutlineMeshCount === 8
-        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass", "countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => effects?.vehicleInnerOutlineMeshNames?.includes(name))
-        && effects?.vehicleInnerOutlineMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
-        && effects?.vehicleInnerOutlineWidth >= 0.9
-        && effects?.vehicleInnerOutlineWidth <= 1.3
-        && effects?.vehicleInnerOutlineOcclusionEnabled === true
-        && effects?.vehicleInnerOutlineOcclusionThreshold <= 0.00002
-        && effects?.lampFlareTextureReady === true
-        && effects?.headlampFlareTextureReady === true
-        && effects?.lampDiffractionPostProcessReady === true
-        && effects?.lampDiffractionShaderReady === true
-        && effects?.lampDiffractionSourceTargetCount === 10
-        && effects?.lampDiffractionSourceCount >= 4
-        && effects?.lampFlareSpriteCount === 10
-        && effects?.lampFlareAnchoringMaxError < 0.001
-        && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001 && anchor.sourceLensDistance >= 0 && anchor.sourceLensDistance <= 0.015 && anchor.renderOnTop && (!anchor.visible || anchor.billboardVisible)) === true
-        && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("headlamp-"))
-          .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached && anchor.renderOnTop) === true
-        && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("fog-"))
-          .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached) === true
-        && effects?.lampFlareTargetCount === 10
-        && effects?.tailLampMeshCount === 1
-        && effects?.roadSampleCount > 100
-        && effects?.vehicleOutlineEdgeMeshCount === 7
-        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-glass", "countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => effects?.vehicleOutlineEdgeMeshNames?.includes(name))
-        && effects?.vehicleOutlineEdgeMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
+        && effects?.vehicleOutlineRenderPassCount > 0
+        && effects?.vehicleOutlineMaterialRestoreCount >= effects?.vehicleOutlineMeshCount
+        && effects?.vehicleOutlineMaterialsRestored === true
+        && effects?.vehicleOutlinePendingMaterialRestoreCount === 0
         && effects?.vehicleOutlineLegacyRenderPassMeshCount === 0
-        && effects?.vehicleOutlineRenderPassMeshCount >= 12
-        && effects?.vehicleOutlineColor?.every((channel) => channel <= 0.01) === true
+        && effects?.vehicleOutlineEdgeRendererMeshCount === 0
         && effects?.glassDiffuseColor?.every((channel) => channel <= 0.04)
         && (effects?.tailLampEmissive?.[0] ?? 0) > 0.3;
     }, null, { timeout: 12000 });
@@ -344,42 +320,26 @@ try {
       || illuminatedHeadlights.glassMeshCount !== 1
       || illuminatedHeadlights.headlampGlowMeshCount !== 2
       || illuminatedHeadlights.headlampGlowActiveCount !== 2
-      || illuminatedHeadlights.vehicleOutlineMeshCount < 14
-      || illuminatedHeadlights.vehicleOutlineGroupCount !== 5
-      || illuminatedHeadlights.vehicleOutlineLayerReady !== true
-      || illuminatedHeadlights.vehicleOutlineWidth < 2.2
-      || illuminatedHeadlights.vehicleOutlineWidth > 2.8
-      || illuminatedHeadlights.vehicleOutlineOcclusionStrength < 1
-       || illuminatedHeadlights.vehicleOutlineOcclusionEnabled !== true
-       || illuminatedHeadlights.vehicleOutlineOcclusionThreshold > 0.00002
-       || illuminatedHeadlights.vehicleOutlineMeshNames?.some((name) => (name.startsWith("countach-popup-") && !["countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].includes(name)) || name.startsWith("countach-frontDetail_") || name === "countach-frontLowerPaint" || name.startsWith("countach-bodyTailSignal") || name.endsWith("_front_rims") || name.endsWith("_rear_rims") || name.endsWith("_front_extra_NoMaterial"))
-       || illuminatedHeadlights.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length !== 4
-       || !["countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => illuminatedHeadlights.vehicleOutlineMeshNames?.includes(name))
-       || illuminatedHeadlights.vehicleHeadlightCapEdgeDiagnostics?.length !== 2
-       || illuminatedHeadlights.vehicleHeadlightCapEdgeDiagnostics?.some((cap) => !cap.enabled || cap.edgeCount <= 0)
-      || illuminatedHeadlights.vehicleInnerOutlineLayerReady !== true
-      || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 8
-      || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass", "countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => illuminatedHeadlights.vehicleInnerOutlineMeshNames?.includes(name))
-      || illuminatedHeadlights.vehicleInnerOutlineMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
-      || illuminatedHeadlights.vehicleInnerOutlineWidth < 0.9
-      || illuminatedHeadlights.vehicleInnerOutlineWidth > 1.3
-       || illuminatedHeadlights.vehicleInnerOutlineOcclusionEnabled !== true
-       || illuminatedHeadlights.vehicleInnerOutlineOcclusionThreshold > 0.00002
-      || !illuminatedHeadlights.lampFlareTextureReady
-       || illuminatedHeadlights.lampFlareSpriteCount !== 10
-       || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
-       || illuminatedHeadlights.lampFlareAnchors?.length !== 10
-       || illuminatedHeadlights.lampFlareAnchors?.some((anchor) => !anchor.sourceResolved || anchor.error >= 0.001 || anchor.sourceLensDistance < 0 || anchor.sourceLensDistance > 0.015 || !anchor.textureAttached || !anchor.renderOnTop || (anchor.visible && !anchor.billboardVisible))
-       || illuminatedHeadlights.lampFlareTargetCount !== 10
-       || illuminatedHeadlights.tailLampMeshCount !== 1
-       || illuminatedHeadlights.roadSampleCount < 100
-       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 7
-       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-glass", "countach-popup-hood-cap-L", "countach-popup-hood-cap-R"].every((name) => illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.includes(name))
-       || illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
-       || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
-      || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 12
-       || !illuminatedHeadlights.vehicleOutlineColor?.every((channel) => channel <= 0.01)
-      || !illuminatedHeadlights.headlightRoadPluginGlslCompatible
+      || illuminatedHeadlights.vehicleOutlineMethod !== "screen-space-normal-depth"
+      || !["GLSL", "WGSL"].includes(illuminatedHeadlights.vehicleOutlineShaderLanguage)
+      || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
+      || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
+      || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
+      || illuminatedHeadlights.vehicleOutlinePostProcessAttached !== true
+      || illuminatedHeadlights.vehicleOutlineMeshCount < 20
+      || illuminatedHeadlights.vehicleOutlineRenderListCount !== illuminatedHeadlights.vehicleOutlineMeshCount
+      || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount !== illuminatedHeadlights.vehicleOutlineMeshCount
+      || !illuminatedHeadlights.vehicleOutlineMeshNames?.includes("countach-bodyPaint")
+      || !illuminatedHeadlights.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-L")
+      || !illuminatedHeadlights.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-R")
+      || illuminatedHeadlights.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length !== 4
+      || illuminatedHeadlights.vehicleOutlineRenderPassCount <= 0
+      || illuminatedHeadlights.vehicleOutlineMaterialRestoreCount < illuminatedHeadlights.vehicleOutlineMeshCount
+      || illuminatedHeadlights.vehicleOutlineMaterialsRestored !== true
+      || illuminatedHeadlights.vehicleOutlinePendingMaterialRestoreCount !== 0
+      || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
+      || illuminatedHeadlights.vehicleOutlineEdgeRendererMeshCount !== 0
+|| !illuminatedHeadlights.headlightRoadPluginGlslCompatible
       || !illuminatedHeadlights.headlightRoadPluginWgslCompatible
       || !illuminatedHeadlights.glassDiffuseColor?.every((channel) => channel <= 0.04)
       || illuminatedState.roadMarkingChunks < 1
