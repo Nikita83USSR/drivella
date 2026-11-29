@@ -123,6 +123,11 @@ const labState = {
   spatial: null
 };
 window.__DRIVELLA_LAB__ = labState;
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
 let visualEffects = null;
 let roadCurbMeshes = new Map();
 let roadMarkingMeshes = new Map();
