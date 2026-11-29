@@ -569,6 +569,10 @@ try {
     tunnelMinCover: window.__DRIVELLA_LAB__.tunnelMinCover,
     tunnelMeshCount: window.__DRIVELLA_LAB__.tunnelMeshCount,
     tunnelBodyCount: window.__DRIVELLA_LAB__.tunnelBodyCount,
+    tunnelFloorMeshCount: window.__DRIVELLA_LAB__.tunnelFloorMeshCount,
+    tunnelShellBodyCount: window.__DRIVELLA_LAB__.tunnelShellBodyCount,
+    tunnelShellTriangleCount: window.__DRIVELLA_LAB__.tunnelShellTriangleCount,
+    tunnelFloorSupportHalfWidth: window.__DRIVELLA_LAB__.tunnelFloorSupportHalfWidth,
     bridgeCrossings: window.__DRIVELLA_LAB__.bridgeCrossings,
     roadYAtProbe: window.__DRIVELLA_LAB__.roadYAtProbe,
     roadDistanceAtProbe: window.__DRIVELLA_LAB__.roadDistanceAtProbe,
@@ -695,6 +699,21 @@ try {
   ) {
     throw new Error("Open mountain passes must keep their portal/rib visuals and remain free of blocking Havok tunnel colliders: " + JSON.stringify(state));
   }
+  if (
+    state.tunnelFloorMeshCount < 1
+    || state.tunnelShellBodyCount !== state.tunnelFloorMeshCount
+    || state.tunnelShellTriangleCount < state.tunnelFloorMeshCount * 8
+    || !Number.isFinite(state.tunnelFloorSupportHalfWidth)
+    || state.tunnelFloorSupportHalfWidth < 12
+  ) {
+    throw new Error("Every streamed tunnel section must have an open-ended Havok shell with walkable shoulder support and no end caps: " + JSON.stringify(state));
+  }
+  console.log("OPEN TUNNEL SHELL PASS", JSON.stringify({
+    floorMeshes: state.tunnelFloorMeshCount,
+    shellBodies: state.tunnelShellBodyCount,
+    shellTriangles: state.tunnelShellTriangleCount,
+    supportHalfWidth: state.tunnelFloorSupportHalfWidth
+  }));
   if (state.roadProbeStableFrames < 30) {
     throw new Error("Dedicated road probe did not settle on the asphalt collision mesh: " + JSON.stringify(state));
   }
