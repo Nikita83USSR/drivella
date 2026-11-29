@@ -230,9 +230,16 @@ export class VehicleController{
    headlampL:["#142b3d","#8fb4ce",140,"#010204"],sideMirror_bodyPlastic:["#101b2c","#8ba6c2",110],frontDetail_detailRed:["#b80518","#ffffff",140],
    frontDetail_bodyPlastic:["#111a27","#536275",30],exhaustA_chrome:["#a9b5c3","#ffffff",150],exhaustB_chrome:["#a9b5c3","#ffffff",150],
    tyre:["#11151d","#394454",12],rims:["#a7b5c6","#ffffff",150],wheelExtra:["#62758c","#dceaff",95]};
-  // Keep edge outlines for the toon look, but use StandardMaterial on paint and glazing
-  // so the body can receive sharp specular highlights instead of flat CellMaterial bands.
-  const toonParts=new Set(["bodyBlack","frontDetail_bodyPlastic"]);
+  // Restore the original drawn/cel-shaded Countach finish across all painted
+  // body panels. Metallic trim, tyres, glass and lamps retain their own materials.
+  const toonParts=new Set([
+   "bodyPaint",
+   "bodyPlastic",
+   "bodyBlack",
+   "sideMirror_bodyPlastic",
+   "frontDetail_detailRed",
+   "frontDetail_bodyPlastic"
+  ]);
   for(const [n,v] of Object.entries(p)){
    const mat=toonParts.has(n)
     ?cellMaterial(this.scene,"countach-toon-material-"+n,v[0])
