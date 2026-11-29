@@ -38,7 +38,9 @@ const toonInnerOutlineMeshNames = new Set([
   "countach-bodyBlack",
   "countach-bodyMetal",
   "countach-sideMirror_bodyPlastic",
-  "countach-glass"
+  "countach-glass",
+  "countach-popup-hood-cap-L",
+  "countach-popup-hood-cap-R"
 ]);
 
 // Only the large body meshes receive crease ink. Small headlamp mounting
@@ -49,18 +51,19 @@ const toonCreaseMeshNames = new Set([
   "countach-bodyPlastic",
   "countach-bodyBlack",
   "countach-bodyMetal",
-  "countach-glass"
+  "countach-glass",
+  "countach-popup-hood-cap-L",
+  "countach-popup-hood-cap-R"
 ]);
 
-// These are separate moving or decorative pieces, not part of the continuous
-// body silhouette. Outlining them creates dark seams under closed pop-up lamps
-// and around small bumper optics.
+// Keep the moving pop-up covers in the car silhouette and panel ink so their
+// perimeter remains visible at every camera angle. Only the optical internals
+// and tiny bumper details are excluded to avoid drawing hidden brackets.
 const isVehicleOutlineExcludedMesh = (mesh) => {
   const name = String(mesh?.name ?? "");
   const metadata = mesh?.metadata ?? {};
   return Boolean(
-    metadata.headlightCap
-    || metadata.headlightOptic
+    metadata.headlightOptic
     || metadata.vehicleSignal
     || metadata.vehicleSignalFrame
     || metadata.vehicleFogLamp
@@ -1458,7 +1461,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // folds, without outlining every triangle or the pop-up lamp brackets.
     if (toonCreaseMeshNames.has(mesh.name)) {
       try {
-        if (!mesh.edgesRenderer) mesh.enableEdgesRendering(0.92, false);
+        // The pop-up covers contain shallow folded side facets. A slightly
+        // more sensitive crease threshold keeps these side/top edges from
+        // vanishing as the view direction changes, without outlining every
+        // coplanar triangle.
+        const creaseThreshold = mesh.metadata?.headlightCap ? 0.985 : 0.92;
+        if (!mesh.edgesRenderer) mesh.enableEdgesRendering(creaseThreshold, false);
         if (mesh.edgesRenderer) {
           mesh.edgesRenderer.edgesColor = new Color4(0.004, 0.005, 0.008, 1);
           mesh.edgesRenderer.edgesWidth = 1.55;
@@ -1860,6 +1868,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineOcclusionEnabled: Boolean(this.vehicleOutlineLayer?.useDepthOcclusion),
       vehicleOutlineOcclusionThreshold: Number(this.vehicleOutlineLayer?.occlusionThreshold ?? 0),
       vehicleOutlineMeshNames: [...this.outlineMeshes].map((mesh) => mesh.name).sort(),
+      vehicleHeadlightCapEdgeDiagnostics: [...this.outlineMeshes]
+        .filter((mesh) => Boolean(mesh.metadata?.headlightCap))
+        .map((mesh) => ({
+          name: mesh.name,
+          edgeCount: Math.floor((mesh.edgesRenderer?.linesIndices?.length ?? 0) / 6),
+          creaseThreshold: mesh.metadata?.headlightCap ? 0.985 : 0.92,
+          enabled: Boolean(mesh.edgesRenderer?.isEnabled)
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       vehicleInnerOutlineLayerReady: Boolean(this.vehicleInnerOutlineLayer),
       vehicleInnerOutlineMeshCount: this.outlineInnerSelectionMeshes.length,
       vehicleInnerOutlineMeshNames: this.outlineInnerSelectionMeshes.map((mesh) => mesh.name).sort(),
