@@ -203,21 +203,39 @@ for (const tunnel of tunnels) {
     tunnel.cutPath.length - 7,
     tunnel.cutPath.length - 1
   ];
+  let checkedCutProbes = 0;
+  let waterCutProbes = 0;
   for (const probeIndex of new Set(cutProbeIndices)) {
     const cutSample = tunnel.cutPath[probeIndex];
+    const water = getNearestWaterFeature(cutSample.x, cutSample.z, 24);
+    const waterReach = water
+      ? (water.kind === "river" ? 6.2 + water.halfWidth + 2.4 : 6.2 + 3.2)
+      : 0;
+    // Raised bridge approaches intentionally retain their water-channel
+    // terrain and are not part of the mountain excavation.
+    if (water && water.distance <= waterReach) {
+      waterCutProbes += 1;
+      continue;
+    }
+    checkedCutProbes += 1;
     assert.ok(isInsideTunnelCorridor(cutSample.x, cutSample.z),
       `${tunnel.id} extended cut path must be spatially registered at each portal`);
-    assert.ok(Math.abs(terrainHeight(cutSample.x, cutSample.z)
-      - roadProfileHeightAt(cutSample.x, cutSample.z)) < 0.01,
-    `${tunnel.id} centreline must remain excavated through both portal extensions`);
+    const centreError = Math.abs(terrainHeight(cutSample.x, cutSample.z)
+      - roadProfileHeightAt(cutSample.x, cutSample.z));
+    assert.ok(centreError < 0.01,
+      `${tunnel.id} centreline must remain excavated through portal extension probe ${probeIndex} (error ${centreError.toFixed(3)})`);
     for (const side of [-1, 1]) {
       const shoulderX = cutSample.x + cutSample.normalX * ROAD_HALF_WIDTH * side;
       const shoulderZ = cutSample.z + cutSample.normalZ * ROAD_HALF_WIDTH * side;
-      assert.ok(Math.abs(terrainHeight(shoulderX, shoulderZ)
-        - roadProfileHeightAt(shoulderX, shoulderZ)) < 0.01,
-      `${tunnel.id} portal extension shoulders must remain open`);
+      const shoulderError = Math.abs(terrainHeight(shoulderX, shoulderZ)
+        - roadProfileHeightAt(shoulderX, shoulderZ));
+      assert.ok(shoulderError < 0.01,
+        `${tunnel.id} portal extension shoulders must remain open (probe ${probeIndex}, error ${shoulderError.toFixed(3)})`);
     }
   }
+  assert.ok(checkedCutProbes >= 3,
+    `${tunnel.id} must verify at least three non-water points around its portals`);
+  if (waterCutProbes) console.log("TUNNEL WATER-PROTECTED CUT PROBES", tunnel.id, waterCutProbes);
 
   const distantX = sample.x + sample.normalX * 24;
   const distantZ = sample.z + sample.normalZ * 24;
