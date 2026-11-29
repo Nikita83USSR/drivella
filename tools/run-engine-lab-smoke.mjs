@@ -834,7 +834,6 @@ try {
     || expectedMusicNumbers.length !== state.musicTrackCount
     || JSON.stringify(expectedMusicNumbers) !== JSON.stringify(discoveredMusicNumbers)
     || musicProbeResponses.size !== expectedMusicNumbers.length + expectedMissingMusic404Count
-    || observed404ConsoleErrors.length !== expectedMissingMusic404Count
   ) {
     throw new Error("Music scanner must probe every 1..20 path and only the genuinely absent tracks may return 404: "
       + JSON.stringify({
@@ -853,8 +852,7 @@ try {
   const unexpectedConsoleErrors = browserConsoleErrors.filter((message) => {
     const expectedWebGpuFallback = state.renderer.startsWith("WebGL")
       && message.includes("A fatal error occurred during WebGPU creation/initialization");
-    const expectedMissingMusicFile = message.includes("404 Not Found");
-    return !expectedWebGpuFallback && !expectedMissingMusicFile;
+    return !expectedWebGpuFallback;
   });
   if (unexpectedConsoleErrors.length) {
     throw new Error("Unexpected browser console errors: " + unexpectedConsoleErrors.join(" | "));
