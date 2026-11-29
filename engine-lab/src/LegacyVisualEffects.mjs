@@ -540,6 +540,7 @@ export class LegacyVisualEffects {
     this.lampFlareSourceCounts = { headlamps: 0, fogLamps: 0, frontSignals: 0, rearSignals: 0, tailLamps: 0 };
     this.headlightRoadProbeEnergy = 0;
     this.headlightRoadProbeCounter = 0;
+    this.headlightRoadProbeMeasurementCount = 0;
     this.headlightRoadProbeMaxForwardDot = -1;
     this.headlightRoadProbeNearestDistance = null;
     this.headlightRoadProbeCandidateCount = 0;
@@ -1786,6 +1787,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   }
 
   measureHeadlightRoadProbeEnergy() {
+    this.headlightRoadProbeMeasurementCount += 1;
     if (!this.headlightsEnabled || this.headlightRoadPower <= 0.01 || !this.roadSamples?.length) return 0;
 
     // Mirror the road material shader exactly and retain enough diagnostics to
@@ -2104,6 +2106,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         ? [this.roadSamples[0].x, this.roadSamples[0].y, this.roadSamples[0].z]
         : null,
       headlightRoadProbeEnergy: this.headlightRoadProbeEnergy,
+      headlightRoadProbeMeasurementCount: this.headlightRoadProbeMeasurementCount,
       headlightRoadProbeMaxForwardDot: this.headlightRoadProbeMaxForwardDot,
       headlightRoadProbeNearestDistance: this.headlightRoadProbeNearestDistance,
       headlightRoadProbeCandidateCount: this.headlightRoadProbeCandidateCount,
