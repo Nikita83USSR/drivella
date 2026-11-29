@@ -149,21 +149,21 @@ void main(void) {
     vec3 centerNormal = vehicleInkOctDecode(packedCenter.rg);
     float centerDepth = packedCenter.b;
 
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, 0.0), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(texelSize.x, 0.0), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(0.0, texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV + texelSize, centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV - texelSize, centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, -texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(-texelSize.x, texelSize.y), centerNormal, centerDepth));
-
-    // A one-pixel search radius keeps the ink crisp and slimmer; MSAA coverage
-    // provides the soft edge instead of the old expanded detail taps.
+    // Half-pixel taps use the linear MSAA-resolved mask to locate edge
+    // coverage between pixels instead of expanding the ink by a full pixel.
+    vec2 sampleOffset = texelSize * 0.5;
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(sampleOffset.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(sampleOffset.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(0.0, sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + sampleOffset, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - sampleOffset, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(sampleOffset.x, -sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(-sampleOffset.x, sampleOffset.y), centerNormal, centerDepth));
 
   }
 
-  float inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * outlineStrength * 0.72, 0.0, 0.72);
+  float inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * outlineStrength * 0.68, 0.0, 0.68);
   vec3 inkColor = vec3(0.004, 0.005, 0.008);
   gl_FragColor = vec4(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
@@ -214,21 +214,21 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let centerNormal = vehicleInkOctDecode(packedCenter.rg);
     let centerDepth = packedCenter.b;
 
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, uniforms.texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(0.0, uniforms.texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + uniforms.texelSize, centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - uniforms.texelSize, centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, -uniforms.texelSize.y), centerNormal, centerDepth));
-    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(-uniforms.texelSize.x, uniforms.texelSize.y), centerNormal, centerDepth));
-
-    // A one-pixel search radius keeps the ink crisp and slimmer; MSAA coverage
-    // provides the soft edge instead of the old expanded detail taps.
+    // Half-pixel taps use the linear MSAA-resolved mask to locate edge
+    // coverage between pixels instead of expanding the ink by a full pixel.
+    let sampleOffset = uniforms.texelSize * 0.5;
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(sampleOffset.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(sampleOffset.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(0.0, sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + sampleOffset, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - sampleOffset, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(sampleOffset.x, -sampleOffset.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(-sampleOffset.x, sampleOffset.y), centerNormal, centerDepth));
 
   }
 
-  let inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * uniforms.outlineStrength * 0.72, 0.0, 0.72);
+  let inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * uniforms.outlineStrength * 0.68, 0.0, 0.68);
   let inkColor = vec3f(0.004, 0.005, 0.008);
   fragmentOutputs.color = vec4f(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
