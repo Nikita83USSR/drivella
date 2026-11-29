@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { SpatialChunkManager } from "../engine-lab/src/SpatialChunkManager.mjs";
-import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt, TUNNEL_COLLISION_CLEAR_RADIUS } from "../engine-lab/src/TerrainField.mjs";
+import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt, TUNNEL_COLLISION_CLEAR_RADIUS, TUNNEL_PORTAL_RENDER_CUT_RADIUS, TUNNEL_PORTAL_RENDER_CELL_MARGIN } from "../engine-lab/src/TerrainField.mjs";
 import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
 import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SHOULDER_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
@@ -268,6 +268,14 @@ for (const tunnel of tunnels) {
     `${tunnel.id} entrance terrain must be cut away at the visible portal`);
   assert.equal(terrainRenderIncludesCellAt(tunnel.end.x, tunnel.end.z), false,
     `${tunnel.id} exit terrain must be cut away at the visible portal`);
+  for (const portal of [tunnel.start, tunnel.end]) {
+    const conservativeEdge = TUNNEL_PORTAL_RENDER_CUT_RADIUS
+      + TUNNEL_PORTAL_RENDER_CELL_MARGIN - 0.1;
+    const edgeX = portal.x + portal.normalX * conservativeEdge;
+    const edgeZ = portal.z + portal.normalZ * conservativeEdge;
+    assert.equal(terrainRenderIncludesCellAt(edgeX, edgeZ), false,
+      `${tunnel.id} portal cut must include the complete boundary cells, not only their centres`);
+  }
   assert.equal(tunnel.startCollisionStopReason, "vehicle-clearance",
     `${tunnel.id} entrance collision gap must continue until terrain is safe for the vehicle`);
   assert.equal(tunnel.endCollisionStopReason, "vehicle-clearance",
