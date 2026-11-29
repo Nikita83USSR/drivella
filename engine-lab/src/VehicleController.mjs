@@ -6,7 +6,7 @@ const WHEEL_PARTS=new Set(["front_tyre","front_rims","front_extra_NoMaterial","r
 const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}),Object.freeze({key:"frontRight",axle:"front",side:1}),Object.freeze({key:"rearLeft",axle:"rear",side:-1}),Object.freeze({key:"rearRight",axle:"rear",side:1})]);
 // Babylon 9.37.2 PhysicsMotionType enum: STATIC=0, ANIMATED=1, DYNAMIC=2.
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
-const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,visualSuspensionOffset:.025,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:6500,maxPitchTorque:9000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
+const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,visualSuspensionOffset:.025,suspensionVelocityLimit:1.5,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:6500,maxPitchTorque:9000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normalizeVehicleKey(event){
  const raw=String(event?.key??"").toLowerCase();
@@ -20,6 +20,11 @@ export function calculateWheelVisualTravel(actualTravel,rest=P.rest,maxOffset=P.
  if(!Number.isFinite(rest)||!Number.isFinite(maxOffset)||maxOffset<0)throw new TypeError("Wheel visual travel requires a finite rest length and a non-negative offset.");
  const safeTravel=Number.isFinite(actualTravel)?actualTravel:rest;
  return clamp(safeTravel,rest-maxOffset,rest+maxOffset);
+}
+// Derive damper velocity from filtered wheel-to-chassis travel. This includes bumps passing under a moving tyre while rejecting the road-tangent component.
+export function calculateSuspensionTravelVelocity(currentLength,previousLength,dt,maxVelocity=P.suspensionVelocityLimit){
+ if(![currentLength,previousLength,dt,maxVelocity].every(Number.isFinite)||dt<=0||maxVelocity<0)throw new TypeError("Suspension travel velocity requires finite lengths, positive time and a non-negative speed limit.");
+ return clamp((currentLength-previousLength)/dt,-maxVelocity,maxVelocity);
 }
 // Project the wheel-centre position onto the chassis-local suspension axis.
 export function calculateSuspensionLengthAlongAxis(anchor,contactPoint,contactNormal,wheelRadius,suspensionDown){
@@ -281,7 +286,7 @@ export class VehicleController{
   if(!scene?.getPhysicsEngine?.())throw new Error("Vehicle requires active Havok Physics V2.");
   if(!Array.isArray(roadSamples)||roadSamples.length<2||!startSample)throw new TypeError("Vehicle requires sampled road and spawn point.");
   this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.driveForceState=0;this.lastPitchTorque=0;this.lastDt=1/60;this.stabilityControlState={enabled:false,active:false,desiredYawRate:0,yawRateError:0,slipAngle:0,brakeForce:0,brakeSide:0,yawTorque:0};this.tractionControlActive=false;this.tractionControlReduction=0;
-  this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelSuspensionState=new Map(WHEELS.map(w=>[w.key,{filteredLength:null,missSteps:0}]));this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
+  this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelSuspensionState=new Map(WHEELS.map(w=>[w.key,{filteredLength:null,missSteps:0}]));this.physicsHistory=[];this.lastPhysicsForwardSpeed=null;this.lastPhysicsAcceleration=0;this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
   const yaw=Math.atan2(startSample.tangentX,startSample.tangentZ),width=clamp(model.bodySize.x*.88,1.72,2.05),length=clamp(model.bodySize.z*.80,3.65,4.05);
   this.unwrappedYaw=yaw;this.initialYaw=yaw;this.lastYaw=yaw;
   this.colliderDimensions={width,height:P.colliderH,length};
@@ -504,25 +509,30 @@ export class VehicleController{
    const keepSuspensionSupport=()=>{
     suspensionState.missSteps++;
     if(suspensionState.filteredLength!==null&&suspensionState.missSteps<=P.suspensionMissGraceSteps){
-     suspensionState.filteredLength=calculateSuspensionTravel(suspensionState.filteredLength+dt*P.suspensionMissDroopRate);
+     const previousLength=suspensionState.filteredLength;
+     suspensionState.filteredLength=calculateSuspensionTravel(previousLength+dt*P.suspensionMissDroopRate);
      const supportTravel=suspensionState.filteredLength,compression=clamp(P.rest-supportTravel,-P.maxComp,P.maxComp);
      const anchorLever=anchor.subtract(position),anchorVelocity=velocity.add(Vector3.Cross(angular,anchorLever));
-     const load=calculateSuspensionLoad(compression,calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp));
-     contacts.set(w.key,{...w,hit:false,support:true,anchor,anchorY:anchor.y,point:end,normal:suspensionUp.clone(),compression,suspensionLength:supportTravel,suspensionTravel:supportTravel,pointVelocityY:calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp),...load,steerAngle:steer,longitudinalSpeed:0});
+     const suspensionVelocity=calculateSuspensionTravelVelocity(supportTravel,previousLength,dt);
+     const load=calculateSuspensionLoad(compression,suspensionVelocity);
+     contacts.set(w.key,{...w,hit:false,support:true,anchor,anchorY:anchor.y,point:end,normal:suspensionUp.clone(),compression,suspensionLength:supportTravel,suspensionTravel:supportTravel,pointVelocityY:calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp),suspensionVelocity,...load,steerAngle:steer,longitudinalSpeed:0});
      if(load.springForce>.5)this.aggregate.body.applyForce(suspensionUp.scale(load.springForce),anchor);
      return;
     }
     suspensionState.filteredLength=P.max;
-    contacts.set(w.key,{...w,hit:false,support:false,anchor,anchorY:anchor.y,point:end,normal:Vector3.Up(),compression:-P.maxComp,suspensionLength:P.max,suspensionTravel:P.max,springForce:0,steerAngle:steer,longitudinalSpeed:0});
+    contacts.set(w.key,{...w,hit:false,support:false,anchor,anchorY:anchor.y,point:end,normal:Vector3.Up(),compression:-P.maxComp,suspensionLength:P.max,suspensionTravel:P.max,springForce:0,suspensionVelocity:0,steerAngle:steer,longitudinalSpeed:0});
    };
    if(!this.ray.hasHit){keepSuspensionSupport();continue;}
    const point=this.ray.hitPointWorld.clone(),normal=this.ray.hitNormalWorld.clone().normalize();if(Vector3.Dot(normal,suspensionUp)<0)normal.scaleInPlace(-1);
    const measuredLength=calculateSuspensionLengthAlongAxis(anchor,point,normal,this.metrics.wheelRadius,suspensionDown);
    if(measuredLength>P.max+.025){keepSuspensionSupport();continue;}
+   const previousLength=suspensionState.filteredLength;
+   const reacquiring=previousLength===null||suspensionState.missSteps>P.suspensionMissGraceSteps;
    const filterAlpha=1-Math.exp(-dt*P.suspensionFilterRate);
-   const suspensionLength=suspensionState.filteredLength===null||suspensionState.missSteps>P.suspensionMissGraceSteps
+   const suspensionLength=reacquiring
     ?measuredLength
-    :suspensionState.filteredLength+(measuredLength-suspensionState.filteredLength)*filterAlpha;
+    :previousLength+(measuredLength-previousLength)*filterAlpha;
+   const suspensionVelocity=reacquiring?0:calculateSuspensionTravelVelocity(suspensionLength,previousLength,dt);
    suspensionState.filteredLength=suspensionLength;suspensionState.missSteps=0;
    const travel=calculateSuspensionTravel(suspensionLength),compression=clamp(P.rest-travel,-P.maxComp,P.maxComp);
    // The damper measures vertical velocity at the chassis-side suspension mount,
@@ -530,10 +540,10 @@ export class VehicleController{
    // force path inside the suspension instead of injecting an artificial lever.
    const anchorLever=anchor.subtract(position);
    const anchorVelocity=velocity.add(Vector3.Cross(angular,anchorLever));
-   const suspensionLoad=calculateSuspensionLoad(compression,calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp),Math.max(0,P.min-suspensionLength));
+   const suspensionLoad=calculateSuspensionLoad(compression,suspensionVelocity,Math.max(0,P.min-suspensionLength));
    const spring=suspensionLoad.springForce;
    const contactLever=point.subtract(position);
-   contacts.set(w.key,{...w,hit:true,anchor,anchorY:anchor.y,point,normal,compression,suspensionLength,suspensionTravel:travel,pointVelocityY:calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp),
+   contacts.set(w.key,{...w,hit:true,anchor,anchorY:anchor.y,point,normal,compression,suspensionLength,suspensionTravel:travel,pointVelocityY:calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp),suspensionVelocity,
     ...suspensionLoad,steerAngle:steer,longitudinalSpeed:0,longitudinalForce:0,lateralSpeed:0,lateralForce:0,tireUtilization:0});
    if(spring<=.5)continue;
    // Suspension loads act through the chassis-side mount. The tyre forces below
@@ -581,7 +591,20 @@ export class VehicleController{
   this.aggregate.body.applyTorque(rollAxis.scale(rollTorque));
   for(const c of contacts.values())if(c.hit)this.wheelSpin.set(c.key,(this.wheelSpin.get(c.key)??0)+c.longitudinalSpeed/this.metrics.wheelRadius*dt);
   this.wheelContacts=contacts;
+  const previousAcceleration=this.lastPhysicsAcceleration;
+  const forwardAcceleration=(fwd-(this.lastPhysicsForwardSpeed??fwd))/dt;
+  const forwardJerk=this.lastPhysicsForwardSpeed===null?0:(forwardAcceleration-previousAcceleration)/dt;
+  this.lastPhysicsForwardSpeed=fwd;this.lastPhysicsAcceleration=forwardAcceleration;
+  const historySample={
+   speedKmh:speed*3.6,forwardAcceleration,forwardJerk,driveRequested:drive,
+   totalSpringLoad:[...contacts.values()].reduce((sum,c)=>sum+(c.springForce??0),0),
+   totalLongitudinalForce:[...contacts.values()].reduce((sum,c)=>sum+(c.longitudinalForce??0),0),
+   wheels:WHEELS.map(w=>{const c=contacts.get(w.key);return {key:w.key,contact:Boolean(c?.hit),suspensionTravel:c?.suspensionLength??P.max,suspensionVelocity:c?.suspensionVelocity??0,springForce:c?.springForce??0,damperForce:c?.damperForce??0,longitudinalForce:c?.longitudinalForce??0};})
+  };
+  this.physicsHistory.push(historySample);
+  if(this.physicsHistory.length>120)this.physicsHistory.shift();
  }
+ getPhysicsHistory(){return this.physicsHistory.slice();}
  syncVisuals(){
   if(!this.chassis||this.chassis.isDisposed?.())return;
   for(const w of WHEELS){
