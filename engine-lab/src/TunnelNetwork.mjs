@@ -354,10 +354,10 @@ function addCollisionQuad(geometry, origin, a, b, c, d) {
   geometry.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-function tunnelApronPoint(sample, lateral, roadHalfWidth, shoulderDrop) {
+function tunnelApronPoint(sample, lateral, roadHalfWidth, shoulderDrop, apronDrop = 0.035) {
   return {
     x: sample.x + sample.normalX * lateral,
-    y: sample.y - shoulderDrop + sample.bank * (lateral / roadHalfWidth),
+    y: sample.y - shoulderDrop + sample.bank * (lateral / roadHalfWidth) - apronDrop,
     z: sample.z + sample.normalZ * lateral
   };
 }
@@ -404,10 +404,11 @@ function tunnelArch(
 }
 
 function tunnelSideBottom(sample, side, radius = TUNNEL_LINING_RADIUS) {
+  const lateral = side * radius;
   return {
-    x: sample.x + sample.normalX * side * radius,
-    y: sample.y - 0.15,
-    z: sample.z + sample.normalZ * side * radius
+    x: sample.x + sample.normalX * lateral,
+    y: sample.y - 0.47 + sample.bank * (lateral / 6.2) - 0.035,
+    z: sample.z + sample.normalZ * lateral
   };
 }
 
@@ -467,11 +468,14 @@ export function buildTunnelChunkGeometry(
   const shoulderDrop = options.shoulderDrop ?? 0.47;
   const floorVisibleHalfWidth = options.floorVisibleHalfWidth ?? TUNNEL_LINING_RADIUS;
   const floorSupportHalfWidth = options.floorSupportHalfWidth ?? TUNNEL_FLOOR_SUPPORT_HALF_WIDTH;
+  const apronDrop = options.apronDrop ?? 0.035;
   const roadOuterHalfWidth = roadHalfWidth + roadShoulderWidth;
-  if (![roadHalfWidth, roadShoulderWidth, shoulderDrop, floorVisibleHalfWidth, floorSupportHalfWidth].every(Number.isFinite)
+  const floorInnerHalfWidth = Math.max(0, roadOuterHalfWidth - 0.25);
+  if (![roadHalfWidth, roadShoulderWidth, shoulderDrop, floorVisibleHalfWidth, floorSupportHalfWidth, apronDrop].every(Number.isFinite)
     || roadHalfWidth <= 0
     || roadShoulderWidth < 0
     || shoulderDrop < 0
+    || apronDrop < 0
     || floorVisibleHalfWidth <= roadOuterHalfWidth
     || floorSupportHalfWidth < floorVisibleHalfWidth
   ) {
@@ -489,6 +493,7 @@ export function buildTunnelChunkGeometry(
     collisionGeometry,
     roadOuterHalfWidth,
     floorVisibleHalfWidth,
+    floorInnerHalfWidth,
     floorSupportHalfWidth,
     segmentCount: 0,
     boreSegmentCount: 0,
@@ -559,10 +564,10 @@ export function buildTunnelChunkGeometry(
       // the terrain-collider cut, so a tyre cannot fall into a physics void
       // the moment it leaves the asphalt.
       for (const side of [-1, 1]) {
-        const visibleInnerA = tunnelApronPoint(a, side * roadOuterHalfWidth, roadHalfWidth, shoulderDrop);
-        const visibleOuterA = tunnelApronPoint(a, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop);
-        const visibleOuterB = tunnelApronPoint(b, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop);
-        const visibleInnerB = tunnelApronPoint(b, side * roadOuterHalfWidth, roadHalfWidth, shoulderDrop);
+        const visibleInnerA = tunnelApronPoint(a, side * floorInnerHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
+        const visibleOuterA = tunnelApronPoint(a, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
+        const visibleOuterB = tunnelApronPoint(b, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
+        const visibleInnerB = tunnelApronPoint(b, side * floorInnerHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
         addQuad(
           floorGeometry, origin,
           visibleInnerA, visibleOuterA, visibleOuterB, visibleInnerB,
@@ -570,8 +575,8 @@ export function buildTunnelChunkGeometry(
         );
         floorGeometry.segmentCount += 1;
 
-        const supportOuterA = tunnelApronPoint(a, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop);
-        const supportOuterB = tunnelApronPoint(b, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop);
+        const supportOuterA = tunnelApronPoint(a, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
+        const supportOuterB = tunnelApronPoint(b, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop, apronDrop);
         addCollisionQuad(
           collisionGeometry, origin,
           visibleInnerA, supportOuterA, supportOuterB, visibleInnerB
