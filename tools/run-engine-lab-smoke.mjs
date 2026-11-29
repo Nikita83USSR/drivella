@@ -179,9 +179,9 @@ try {
         && effects?.headlampFlareTextureReady === true
         && effects?.lampFlareSpriteCount === 10
         && effects?.lampFlareAnchoringMaxError < 0.001
-        && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001) === true
+        && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001 && anchor.renderOnTop) === true
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("headlamp-"))
-          .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached) === true
+          .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached && anchor.renderOnTop) === true
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("fog-"))
           .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached) === true
         && effects?.lampFlareTargetCount === 10
@@ -229,6 +229,7 @@ try {
   });
   const invalidLampFlareRendering = (illuminatedHeadlights?.lampFlareAnchors ?? []).filter((anchor) =>
     !anchor.textureAttached
+    || !anchor.renderOnTop
     || (anchor.name.startsWith("headlamp-") && (!anchor.visible || anchor.intensity <= 0.035))
   );
   const invalidHeadlampCoreColors = (illuminatedHeadlights?.headlampCoreEmissive ?? []).filter(([r, g, b]) =>
@@ -282,7 +283,7 @@ try {
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
        || illuminatedHeadlights.lampFlareAnchors?.length !== 10
-       || illuminatedHeadlights.lampFlareAnchors?.some((anchor) => !anchor.sourceResolved || anchor.error >= 0.001 || !anchor.textureAttached)
+       || illuminatedHeadlights.lampFlareAnchors?.some((anchor) => !anchor.sourceResolved || anchor.error >= 0.001 || !anchor.textureAttached || !anchor.renderOnTop)
        || illuminatedHeadlights.lampFlareTargetCount !== 10
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
