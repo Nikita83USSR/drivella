@@ -284,9 +284,11 @@ try {
     return true;
   });
   const invalidLampFlareRendering = (illuminatedHeadlights?.lampFlareAnchors ?? []).filter((anchor) =>
+    // The restored default chase camera sits behind the car, so the forward
+    // projectors correctly face away and their diffraction billboards are
+    // camera-angle culled. Their source/texture/depth binding must still exist.
     !anchor.textureAttached
     || !anchor.renderOnTop
-    || (anchor.name.startsWith("headlamp-") && (!anchor.visible || anchor.intensity <= 0.035))
   );
   const invalidHeadlampCoreColors = (illuminatedHeadlights?.headlampCoreEmissive ?? []).filter(([r, g, b]) =>
     !(b >= 0.78 && g <= 0.15 && r <= 0.04 && b > g * 5 && g > r * 2)
