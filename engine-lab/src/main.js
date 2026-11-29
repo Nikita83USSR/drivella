@@ -117,7 +117,7 @@ const labState = {
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
-  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],
+  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
   vehicleForwardSpeed:0,vehicleLateralSpeed:0,vehicleSlipAngle:0,vehicleSlipAngleDegrees:0,vehicleYawRate:0,vehicleUnwrappedYaw:0,vehicleYawTurns:0,vehicleRearSlipAngle:0,vehicleRearSlipAngleDegrees:0,vehicleFrontGrip:0,vehicleRearGrip:0,vehicleRearHandbrakeGrip:0,vehicleParked:true,
   error:null,
   spatial: null
@@ -649,14 +649,13 @@ function createEnvironment(scene) {
   terrainMaterial.specularColor = new Color3(0.045, 0.035, 0.075);
   terrainMaterial.specularPower = 12;
   terrainMaterial.emissiveColor = new Color3(0.001, 0.001, 0.003);
-  // Rock is an opaque solid from either side. If the camera/player clips
-  // inside a mountain, its underside still occludes distant props and sky;
-  // the tunnel liner is closer to the player and remains the visible bore wall.
+  // The heightfield is an exterior rock surface, not a transparent two-sided sheet.
+  // Backfaces are discarded; the separately built opaque tunnel shell owns the bore interior.
   terrainMaterial.alpha = 1;
   terrainMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
   terrainMaterial.disableDepthWrite = false;
-  terrainMaterial.backFaceCulling = false;
-  terrainMaterial.twoSidedLighting = true;
+  terrainMaterial.backFaceCulling = true;
+  terrainMaterial.twoSidedLighting = false;
   terrainMaterial.useVertexColors = true;
 
   const roadSamples = generateMainRoadSamples();
@@ -1712,6 +1711,7 @@ async function boot() {
         labState.vehicleMaxSuspensionCompression=t.maxSuspensionCompression;labState.vehicleAverageSuspensionCompression=t.averageSuspensionCompression;
         labState.vehicleAppliedForceX=t.appliedDriveForceWorldX;labState.vehicleAppliedForceZ=t.appliedDriveForceWorldZ;
         labState.vehicleForwardX=t.bodyForwardX;labState.vehicleForwardZ=t.bodyForwardZ;labState.vehicleWheelDiagnostics=t.wheels;
+        if(labState.capturePhysicsHistory)labState.vehiclePhysicsHistory=vehicle.getPhysicsHistory();
         const roadContact=nearestRoadSurfaceInfo(t.x,t.z,roadSamples);
         labState.vehicleRoadSurfaceY=roadContact?Number(roadContact.y.toFixed(3)):null;
         labState.vehicleRoadDistance=roadContact?Number(roadContact.distance.toFixed(3)):null;
