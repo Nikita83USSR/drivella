@@ -148,6 +148,21 @@ const tunnelStats = getTunnelStats(tunnels);
 const tunnelSpatialStats = registerTunnelCorridors(tunnels);
 console.log("TUNNEL DETECTION METRICS", JSON.stringify({ ...tunnelStats, tunnelSpatialStats }));
 assert.ok(tunnels.length >= 1, "the road should pass beneath at least one naturally overhung mountain section");
+console.log("TUNNEL PORTAL CLEARANCE", JSON.stringify(tunnels.map((tunnel) => ({
+  id: tunnel.id,
+  startIndex: tunnel.startIndex,
+  endIndex: tunnel.endIndex,
+  boreStartIndex: tunnel.start.index,
+  boreEndIndex: tunnel.end.index,
+  startCover: tunnel.start.cover,
+  endCover: tunnel.end.cover,
+  startExtension: tunnel.startBoreExtensionSamples,
+  endExtension: tunnel.endBoreExtensionSamples,
+  startStop: tunnel.startBoreStopReason,
+  endStop: tunnel.endBoreStopReason,
+  startPosition: [tunnel.start.x, tunnel.start.y, tunnel.start.z],
+  endPosition: [tunnel.end.x, tunnel.end.y, tunnel.end.z]
+}))));
 assert.ok(tunnels.every((tunnel) =>
   tunnel.length >= 48
   && tunnel.minCover > TUNNEL_CLEAR_HEIGHT
@@ -215,6 +230,10 @@ for (const tunnel of tunnels) {
     `${tunnel.id} exit portal must be placed at the real bore opening`);
   assert.ok(tunnel.borePath.every((point) => point.cover >= TUNNEL_MIN_ROOF_COVER - 0.001),
     `${tunnel.id} full lined bore must retain enough mountain roof above the arch`);
+  assert.equal(tunnel.startBoreStopReason, "headroom-clear",
+    `${tunnel.id} entrance must reach a natural headroom boundary rather than a fixed extension cap`);
+  assert.equal(tunnel.endBoreStopReason, "headroom-clear",
+    `${tunnel.id} exit must reach a natural headroom boundary rather than a fixed extension cap`);
   assert.ok(tunnel.start.cover >= TUNNEL_MIN_ROOF_COVER
       && tunnel.end.cover >= TUNNEL_MIN_ROOF_COVER,
     `${tunnel.id} both portals must end at safe headroom boundaries`);
