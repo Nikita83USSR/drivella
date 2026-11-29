@@ -93,6 +93,9 @@ export const TUNNEL_COLLISION_CLEAR_RADIUS = 18.5;
 // tunnel ceiling remains the dark, lined bore below; the rest of the mountain
 // roof is kept intact and is hidden from the inside by front-face culling.
 export const TUNNEL_PORTAL_RENDER_CUT_RADIUS = 12.0;
+// The terrain render mesh is sampled on a 4 m grid. Expand the centre test
+// by the cell half-diagonal so no triangle edge can overhang the clear portal.
+export const TUNNEL_PORTAL_RENDER_CELL_MARGIN = Math.SQRT2 * 2;
 let tunnelCorridorBuckets = new Map();
 let tunnelCorridorCount = 0;
 let tunnelPortalOpeningBuckets = new Map();
@@ -167,8 +170,9 @@ export function terrainRenderIncludesCellAt(x, z) {
   if (!tunnelPortalOpeningCount) return true;
   const portals = tunnelPortalOpeningBuckets.get(tunnelCellKey(x, z));
   if (!portals) return true;
+  const clearanceRadius = TUNNEL_PORTAL_RENDER_CUT_RADIUS + TUNNEL_PORTAL_RENDER_CELL_MARGIN;
   return !portals.some((portal) =>
-    Math.hypot(x - portal.x, z - portal.z) <= TUNNEL_PORTAL_RENDER_CUT_RADIUS
+    Math.hypot(x - portal.x, z - portal.z) <= clearanceRadius
   );
 }
 
