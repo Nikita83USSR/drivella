@@ -449,7 +449,7 @@ try {
       driveRequested:s.vehicleDriveRequested,totalSpringLoad:s.vehicleTotalSpringLoad,rearLongitudinalForce:s.vehicleRearLongitudinalForce,totalLongitudinalForce:s.vehicleTotalLongitudinalForce,
       velocityX:s.vehicleVelocityX,velocityY:s.vehicleVelocityY,velocityZ:s.vehicleVelocityZ,
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
-      wheels:s.vehicleWheelDiagnostics?.map(w=>({key:w.key,compression:w.compression,springForce:w.springForce,damperForce:w.damperForce,bumpForce:w.bumpForce,rawSpringForce:w.rawSpringForce,anchorX:w.anchorX,anchorY:w.anchorY,anchorZ:w.anchorZ,wheelCenterX:w.wheelCenterX,wheelCenterY:w.wheelCenterY,wheelCenterZ:w.wheelCenterZ,lateralOffset:w.lateralOffset,suspensionTravel:w.suspensionTravel,suspensionLength:w.suspensionLength,pointVelocityY:w.pointVelocityY,contactY:w.contactY})) ,
+      wheels:s.vehicleWheelDiagnostics?.map(w=>({key:w.key,compression:w.compression,springForce:w.springForce,damperForce:w.damperForce,bumpForce:w.bumpForce,rawSpringForce:w.rawSpringForce,anchorX:w.anchorX,anchorY:w.anchorY,anchorZ:w.anchorZ,wheelCenterX:w.wheelCenterX,wheelCenterY:w.wheelCenterY,wheelCenterZ:w.wheelCenterZ,lateralOffset:w.lateralOffset,suspensionTravel:w.suspensionTravel,suspensionVelocity:w.suspensionVelocity,longitudinalForce:w.longitudinalForce,suspensionLength:w.suspensionLength,pointVelocityY:w.pointVelocityY,contactY:w.contactY})) ,
       lampFlareAnchors:s.legacyEffects?.lampFlareAnchors ?? [],lampFlareAnchoringMaxError:s.legacyEffects?.lampFlareAnchoringMaxError ?? null,
       bottomClearance:s.vehicleRoadBodyBottomClearance,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
       forwardX:s.vehicleForwardX,forwardZ:s.vehicleForwardZ,roadY:s.vehicleRoadSurfaceY,roadDistance:s.vehicleRoadDistance,
@@ -463,6 +463,7 @@ try {
     }));
   },pressed);
   const beforeDrive=await sampleVehicle();
+  await page.evaluate(()=>{window.__DRIVELLA_LAB__.capturePhysicsHistory=true;});
   if(beforeDrive.speedKmh>1.0||beforeDrive.parked!==true||beforeDrive.contacts!==4)throw new Error("Vehicle must remain parked with four wheel ray contacts before driver input: "+JSON.stringify(beforeDrive));
   if(Math.abs(beforeDrive.bodyMass-1250)>.5||Math.abs(beforeDrive.gravityFactor-1)>.001)throw new Error("Havok vehicle mass/gravity mismatch: "+JSON.stringify(beforeDrive));
   if(Math.abs(beforeDrive.physicsStep-1/60)>.00001||Math.abs(beforeDrive.physicsSubStep)>.001||Math.abs(beforeDrive.engineTimeStepMs-1000/60)>.02||beforeDrive.deterministicLockstep!==true||beforeDrive.lockstepMaxSteps!==4)throw new Error("Babylon Engine and Havok are not using bounded deterministic 60 Hz lockstep: "+JSON.stringify(beforeDrive));
@@ -492,6 +493,16 @@ try {
   const maxPitchRate=Math.max(...accelerationStability.map(sample=>Math.abs(sample.pitchRate)));
   const maxWheelLateralOffset=Math.max(...accelerationStability.flatMap(sample=>(sample.wheels??[]).map(wheel=>wheel.lateralOffset??Infinity)));
   const minContacts=Math.min(...accelerationStability.map(sample=>sample.contacts));
+  const physicsHistory=await page.evaluate(()=>window.__DRIVELLA_LAB__?.vehiclePhysicsHistory??[]);
+  const maxAbsSuspensionVelocity=Math.max(0,...physicsHistory.flatMap(sample=>(sample.wheels??[]).map(wheel=>Math.abs(wheel.suspensionVelocity??0))));
+  const maxAbsLongitudinalJerk=Math.max(0,...physicsHistory.map(sample=>Math.abs(sample.forwardJerk??0)));
+  let maxSpringForceStep=0,maxLongitudinalForceStep=0;
+  for(let i=1;i<physicsHistory.length;i++)for(const wheel of physicsHistory[i].wheels??[]){
+    const previous=physicsHistory[i-1].wheels?.find(item=>item.key===wheel.key);
+    if(!previous)continue;
+    maxSpringForceStep=Math.max(maxSpringForceStep,Math.abs((wheel.springForce??0)-(previous.springForce??0)));
+    maxLongitudinalForceStep=Math.max(maxLongitudinalForceStep,Math.abs((wheel.longitudinalForce??0)-(previous.longitudinalForce??0)));
+  }
   if(minContacts!==4||maxPitchDelta>.18||maxPitchRate>3.5||maxWheelLateralOffset>.003){
     throw new Error("Suspension/acceleration stability failed: "+JSON.stringify({
       minContacts,maxPitchDelta,maxPitchRate,maxWheelLateralOffset,accelerationStability
@@ -499,6 +510,7 @@ try {
   }
   console.log("VEHICLE SUSPENSION STABILITY PASS",JSON.stringify({
     minContacts,maxPitchDelta,maxPitchRate,maxWheelLateralOffset,
+    physicsHistorySamples:physicsHistory.length,maxAbsSuspensionVelocity,maxAbsLongitudinalJerk,maxSpringForceStep,maxLongitudinalForceStep,
     driveRampSamples:accelerationStability.map(sample=>({speedKmh:sample.speedKmh,pitch:sample.pitch,pitchRate:sample.pitchRate,driveRequested:sample.driveRequested}))
   }));
   await mkdir("artifacts", { recursive: true });
