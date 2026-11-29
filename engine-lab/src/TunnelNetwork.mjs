@@ -2,7 +2,7 @@ import { rawTerrainHeight } from "./TerrainField.mjs";
 import { getNearestWaterFeature } from "./HydrologyField.mjs";
 
 export const TUNNEL_CHUNK_SIZE = 128;
-export const TUNNEL_CLEAR_WIDTH = 16.8;
+export const TUNNEL_CLEAR_WIDTH = 19.2;
 export const TUNNEL_CLEAR_HEIGHT = 7.15;
 export const TUNNEL_ROOF_MARGIN = 0.45;
 // Keep the bore open until a vehicle-sized vertical envelope is available.
@@ -11,17 +11,22 @@ export const TUNNEL_VEHICLE_CLEARANCE = 2.5;
 export const TUNNEL_PORTAL_MIN_COVER = TUNNEL_VEHICLE_CLEARANCE + TUNNEL_ROOF_MARGIN;
 export const TUNNEL_COLLISION_EXIT_CLEARANCE = TUNNEL_VEHICLE_CLEARANCE;
 export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN;
-export const TUNNEL_LINING_RADIUS = 8.4;
-export const TUNNEL_PORTAL_RADIUS = 10.2;
-export const TUNNEL_CORRIDOR_RADIUS = 11.4;
+export const TUNNEL_LINING_RADIUS = 9.6;
+export const TUNNEL_PORTAL_RADIUS = 11.4;
+export const TUNNEL_CORRIDOR_RADIUS = 12.4;
+export const TUNNEL_FLOOR_SUPPORT_HALF_WIDTH = 12.2;
 export const TUNNEL_SPATIAL_CELL_SIZE = 32;
 
 const TUNNEL_COLORS = Object.freeze({
-  lining: Object.freeze([0.235, 0.285, 0.335]),
-  liningShade: Object.freeze([0.16, 0.205, 0.25]),
+  // Near-black basalt/concrete keeps the bore roof visibly dark while the
+  // separate cyan strips and transverse ribs remain the luminous accents.
+  lining: Object.freeze([0.075, 0.086, 0.105]),
+  liningShade: Object.freeze([0.026, 0.034, 0.048]),
+  floor: Object.freeze([0.045, 0.052, 0.066]),
+  floorShade: Object.freeze([0.03, 0.037, 0.05]),
   rib: Object.freeze([0.34, 0.405, 0.465]),
-  portal: Object.freeze([0.39, 0.46, 0.51]),
-  portalInner: Object.freeze([0.23, 0.30, 0.36]),
+  portal: Object.freeze([0.10, 0.135, 0.17]),
+  portalInner: Object.freeze([0.045, 0.055, 0.07]),
   light: Object.freeze([0.12, 0.78, 0.94]),
   warning: Object.freeze([0.88, 0.58, 0.19])
 });
@@ -61,6 +66,45 @@ function routeDistanceForIndices(samples, indices) {
     length += Math.hypot(b.x - a.x, b.z - a.z);
   }
   return length;
+}
+
+function routeDistanceForPath(path) {
+  let length = 0;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const a = path[index];
+    const b = path[index + 1];
+    length += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  return length;
+}
+
+// Interpolate the actual rock/air intersection between route samples. A
+// fixed sample endpoint can be metres inside a steep mountain face when the
+// cover changes abruptly from full rock to open air in one 3.2 m interval.
+function interpolatePortalBoundary(outside, inside, targetCover, roadSegmentIndex) {
+  const denominator = inside.cover - outside.cover;
+  const amount = Math.abs(denominator) < 1e-8
+    ? 0
+    : clamp((targetCover - outside.cover) / denominator, 0, 1);
+  const mix = (key) => outside[key] + (inside[key] - outside[key]) * amount;
+  const normalLength = Math.hypot(mix("normalX"), mix("normalZ")) || 1;
+  const tangentLength = Math.hypot(mix("tangentX"), mix("tangentZ")) || 1;
+  return {
+    ...inside,
+    index: roadSegmentIndex,
+    x: mix("x"),
+    y: mix("y"),
+    z: mix("z"),
+    terrainY: mix("terrainY"),
+    cover: targetCover,
+    normalX: mix("normalX") / normalLength,
+    normalZ: mix("normalZ") / normalLength,
+    tangentX: mix("tangentX") / tangentLength,
+    tangentZ: mix("tangentZ") / tangentLength,
+    bank: mix("bank"),
+    portalBoundary: true,
+    portalInterpolation: amount
+  };
 }
 
 /**
@@ -162,11 +206,14 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     let endBoreStopReason = "extension-limit";
     let startBoreStopCover = null;
     let endBoreStopCover = null;
+    let startOutsideSample = null;
+    let endOutsideSample = null;
     for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[0] - offset + samples.length) % samples.length];
       if (candidate.cover < TUNNEL_PORTAL_MIN_COVER) {
         startBoreStopReason = "vehicle-clearance";
         startBoreStopCover = candidate.cover;
+        startOutsideSample = candidate;
         break;
       }
       startBoreExtension.unshift(candidate);
@@ -176,14 +223,40 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       if (candidate.cover < TUNNEL_PORTAL_MIN_COVER) {
         endBoreStopReason = "vehicle-clearance";
         endBoreStopCover = candidate.cover;
+        endOutsideSample = candidate;
         break;
       }
       endBoreExtension.push(candidate);
     }
-    const borePath = [...startBoreExtension, ...path, ...endBoreExtension].map((sample) => ({
-      ...sample,
-      boreHeadroom: Math.min(TUNNEL_CLEAR_HEIGHT, sample.cover - TUNNEL_ROOF_MARGIN)
-    }));
+
+    const startInsideSample = startBoreExtension[0] ?? samples[indices[0]];
+    const endInsideSample = endBoreExtension[endBoreExtension.length - 1]
+      ?? samples[indices[indices.length - 1]];
+    // The portal is placed exactly where the natural ground first provides
+    // the required vehicle envelope, not at the last full terrain sample.
+    const startPortal = startOutsideSample
+      ? interpolatePortalBoundary(
+        startOutsideSample, startInsideSample,
+        TUNNEL_PORTAL_MIN_COVER, startOutsideSample.index
+      )
+      : startInsideSample;
+    const endPortal = endOutsideSample
+      ? interpolatePortalBoundary(
+        endInsideSample, endOutsideSample,
+        TUNNEL_PORTAL_MIN_COVER, endInsideSample.index
+      )
+      : endInsideSample;
+    const borePath = [startPortal, ...startBoreExtension, ...path, ...endBoreExtension, endPortal]
+      .filter((sample, index, samplesForBore) =>
+        index === 0 || Math.hypot(
+          sample.x - samplesForBore[index - 1].x,
+          sample.z - samplesForBore[index - 1].z
+        ) > 0.001
+      )
+      .map((sample) => ({
+        ...sample,
+        boreHeadroom: Math.min(TUNNEL_CLEAR_HEIGHT, sample.cover - TUNNEL_ROOF_MARGIN)
+      }));
 
     // Keep the separate terrain collision hole beyond the last lined arch
     // until the natural terrain is low enough to restore collision safely.
@@ -222,7 +295,11 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       startIndex: indices[0],
       endIndex: indices[indices.length - 1],
       length,
-      boreLength: routeDistanceForIndices(samples, borePath.map((sample) => sample.index)),
+      boreLength: routeDistanceForPath(borePath),
+      startPortalInterpolation: startPortal.portalInterpolation ?? 0,
+      endPortalInterpolation: endPortal.portalInterpolation ?? 0,
+      startPortalInterpolated: Boolean(startPortal.portalBoundary),
+      endPortalInterpolated: Boolean(endPortal.portalBoundary),
       minCover,
       maxCover,
       averageCover,
@@ -263,6 +340,26 @@ function addVertex(geometry, origin, point, color) {
   geometry.positions.push(point.x - origin.x, point.y - origin.y, point.z - origin.z);
   geometry.colors.push(color[0], color[1], color[2], 1);
   return index;
+}
+
+function addCollisionQuad(geometry, origin, a, b, c, d) {
+  const base = geometry.positions.length / 3;
+  for (const point of [a, b, c, d]) {
+    geometry.positions.push(
+      point.x - origin.x,
+      point.y - origin.y,
+      point.z - origin.z
+    );
+  }
+  geometry.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+function tunnelApronPoint(sample, lateral, roadHalfWidth, shoulderDrop) {
+  return {
+    x: sample.x + sample.normalX * lateral,
+    y: sample.y - shoulderDrop + sample.bank * (lateral / roadHalfWidth),
+    z: sample.z + sample.normalZ * lateral
+  };
 }
 
 function addQuad(geometry, origin, a, b, c, d, color) {
@@ -349,7 +446,14 @@ function isSegmentInChunk(a, b, chunkX, chunkZ, chunkSize) {
     && chunkIndex((a.z + b.z) * 0.5, chunkSize) === chunkZ;
 }
 
-export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkSize = TUNNEL_CHUNK_SIZE) {
+export function buildTunnelChunkGeometry(
+  tunnels,
+  chunkX,
+  chunkY,
+  chunkZ,
+  chunkSize = TUNNEL_CHUNK_SIZE,
+  options = {}
+) {
   if (!Array.isArray(tunnels)) throw new TypeError("Tunnel chunk generation requires tunnel segments.");
   if (![chunkX, chunkY, chunkZ].every(Number.isInteger)) {
     throw new TypeError("Tunnel chunk coordinates must be integers.");
@@ -358,11 +462,34 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
     throw new RangeError("Tunnel chunk size must be a positive finite number.");
   }
 
+  const roadHalfWidth = options.roadHalfWidth ?? 6.2;
+  const roadShoulderWidth = options.roadShoulderWidth ?? 2.4;
+  const shoulderDrop = options.shoulderDrop ?? 0.47;
+  const floorVisibleHalfWidth = options.floorVisibleHalfWidth ?? TUNNEL_LINING_RADIUS;
+  const floorSupportHalfWidth = options.floorSupportHalfWidth ?? TUNNEL_FLOOR_SUPPORT_HALF_WIDTH;
+  const roadOuterHalfWidth = roadHalfWidth + roadShoulderWidth;
+  if (![roadHalfWidth, roadShoulderWidth, shoulderDrop, floorVisibleHalfWidth, floorSupportHalfWidth].every(Number.isFinite)
+    || roadHalfWidth <= 0
+    || roadShoulderWidth < 0
+    || shoulderDrop < 0
+    || floorVisibleHalfWidth <= roadOuterHalfWidth
+    || floorSupportHalfWidth < floorVisibleHalfWidth
+  ) {
+    throw new RangeError("Tunnel floor support dimensions are invalid.");
+  }
+
   const origin = { x: chunkX * chunkSize, y: chunkY * chunkSize, z: chunkZ * chunkSize };
+  const floorGeometry = { positions: [], colors: [], indices: [], segmentCount: 0 };
+  const collisionGeometry = { positions: [], indices: [], segmentCount: 0 };
   const geometry = {
     positions: [],
     colors: [],
     indices: [],
+    floorGeometry,
+    collisionGeometry,
+    roadOuterHalfWidth,
+    floorVisibleHalfWidth,
+    floorSupportHalfWidth,
     segmentCount: 0,
     boreSegmentCount: 0,
     liningSegmentCount: 0,
@@ -401,6 +528,14 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
         );
         geometry.liningPanelCount += 1;
       }
+      for (let ring = 0; ring < innerArchA.length - 1; ring += 1) {
+        addCollisionQuad(
+          collisionGeometry,
+          origin,
+          innerArchA[ring], innerArchB[ring],
+          innerArchB[ring + 1], innerArchA[ring + 1]
+        );
+      }
       for (const side of [-1, 1]) {
         const edgeIndex = side > 0 ? 0 : innerArchA.length - 1;
         const wallA = tunnelSideBottom(a, side);
@@ -411,7 +546,37 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
           innerArchB[edgeIndex], innerArchA[edgeIndex],
           TUNNEL_COLORS.liningShade
         );
+        addCollisionQuad(
+          collisionGeometry, origin,
+          wallA, wallB,
+          innerArchB[edgeIndex], innerArchA[edgeIndex]
+        );
         geometry.liningPanelCount += 1;
+      }
+
+      // Add continuous dark tunnel aprons just outside the road shoulders.
+      // Their hidden static collision strip continues to the outer edge of
+      // the terrain-collider cut, so a tyre cannot fall into a physics void
+      // the moment it leaves the asphalt.
+      for (const side of [-1, 1]) {
+        const visibleInnerA = tunnelApronPoint(a, side * roadOuterHalfWidth, roadHalfWidth, shoulderDrop);
+        const visibleOuterA = tunnelApronPoint(a, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop);
+        const visibleOuterB = tunnelApronPoint(b, side * floorVisibleHalfWidth, roadHalfWidth, shoulderDrop);
+        const visibleInnerB = tunnelApronPoint(b, side * roadOuterHalfWidth, roadHalfWidth, shoulderDrop);
+        addQuad(
+          floorGeometry, origin,
+          visibleInnerA, visibleOuterA, visibleOuterB, visibleInnerB,
+          side > 0 ? TUNNEL_COLORS.floor : TUNNEL_COLORS.floorShade
+        );
+        floorGeometry.segmentCount += 1;
+
+        const supportOuterA = tunnelApronPoint(a, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop);
+        const supportOuterB = tunnelApronPoint(b, side * floorSupportHalfWidth, roadHalfWidth, shoulderDrop);
+        addCollisionQuad(
+          collisionGeometry, origin,
+          visibleInnerA, supportOuterA, supportOuterB, visibleInnerB
+        );
+        collisionGeometry.segmentCount += 1;
       }
       geometry.liningSegmentCount += 1;
       geometry.boreSegmentCount += 1;
@@ -421,14 +586,14 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
         const lightHeightA = Math.min(4.25, (a.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
         const lightHeightB = Math.min(4.25, (b.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
         const lightA = {
-          x: a.x + a.normalX * side * 7.45,
+          x: a.x + a.normalX * side * 8.55,
           y: a.y + lightHeightA,
-          z: a.z + a.normalZ * side * 7.45
+          z: a.z + a.normalZ * side * 8.55
         };
         const lightB = {
-          x: b.x + b.normalX * side * 7.45,
+          x: b.x + b.normalX * side * 8.55,
           y: b.y + lightHeightB,
-          z: b.z + b.normalZ * side * 7.45
+          z: b.z + b.normalZ * side * 8.55
         };
         const thickness = 0.12;
         const upperA = { ...lightA, y: lightA.y + thickness };
