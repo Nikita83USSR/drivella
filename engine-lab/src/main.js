@@ -26,7 +26,7 @@ import { registerTunnelCorridors, terrainChunkLayer, terrainHeight, terrainMoist
 import { generateBiomePlacements } from "./BiomeField.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats } from "./HydrologyField.mjs";
 import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, nearestRoadSurfaceInfo } from "./RoadNetwork.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT } from "./TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
 
@@ -98,10 +98,6 @@ const labState = {
   tunnelMinCover: null,
   tunnelMeshCount: 0,
   tunnelBodyCount: 0,
-  tunnelProbeY: null,
-  tunnelProbeYAtRoof: null,
-  tunnelProbePeakY: null,
-  tunnelProbeStableFrames: 0,
   vehicleReady:false,vehicleWheelbase:null,vehicleTrack:null,vehicleWheelRadius:null,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehicleYaw:0,vehicleSteer:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
@@ -606,7 +602,6 @@ function createEnvironment(scene) {
   const roadCurbMeshes = new Map();
   const roadMarkingMeshes = new Map();
   const tunnelMeshes = new Map();
-  const tunnelBodies = new Map();
   const roadBodies = new Map();
   const roadMaterial = new StandardMaterial("drivella-road-material", scene);
   roadMaterial.diffuseColor = Color3.White();
@@ -777,10 +772,9 @@ function createEnvironment(scene) {
         if (tunnelMesh) {
           payload.tunnelMesh = tunnelMesh;
           tunnelMeshes.set(chunk.key, tunnelMesh);
-          if (scene.getPhysicsEngine()) {
-            const tunnelBody = addPhysicalProbe(scene, tunnelMesh, 0, PhysicsShapeType.MESH, { friction: 0.92, restitution: 0.01 });
-            tunnelBodies.set(chunk.key, tunnelBody);
-          }
+          // Open-cut passes use these ribs, lights and portal frames as visual
+          // dressing only. Keep the sparse disconnected mesh out of Havok:
+          // the terrain and asphalt already provide the required road collision.
         }
         const waterGeometry = buildHydrologyChunkGeometry(chunk.x, chunk.y, chunk.z, 128, terrainHeight);
         payload.hydrologyStats = {
@@ -858,11 +852,6 @@ function createEnvironment(scene) {
         labState.tunnelRibs = Math.max(0, labState.tunnelRibs - payload.tunnelGeometryStats.ribCount);
         labState.tunnelLights = Math.max(0, labState.tunnelLights - payload.tunnelGeometryStats.lightSegments);
       }
-      const tunnelBody = tunnelBodies.get(chunk.key);
-      if (tunnelBody) {
-        tunnelBody.dispose();
-        tunnelBodies.delete(chunk.key);
-      }
       if (payload?.tunnelMesh) {
         payload.tunnelMesh.dispose();
         tunnelMeshes.delete(chunk.key);
@@ -905,7 +894,7 @@ function createEnvironment(scene) {
   scene.imageProcessingConfiguration.exposure = 1.18;
   scene.imageProcessingConfiguration.contrast = 1.12;
 
-  return { camera, sun, neonGlow, roadMaterial, chunkManager, terrainMeshes, terrainGridMeshes, terrainBodies, biomeMeshes, rockBodies, roadSamples, roadStats, roadFurnitureStats, hydrologyStats, bridgeClassification, tunnels, tunnelStats, tunnelSpatialStats, tunnelMeshes, tunnelBodies, waterMeshes, shoreMeshes, roadMeshes, roadMarkingMeshes, roadCurbMeshes, roadFurnitureMeshes, roadBodies };
+  return { camera, sun, neonGlow, roadMaterial, chunkManager, terrainMeshes, terrainGridMeshes, terrainBodies, biomeMeshes, rockBodies, roadSamples, roadStats, roadFurnitureStats, hydrologyStats, bridgeClassification, tunnels, tunnelStats, tunnelSpatialStats, tunnelMeshes, waterMeshes, shoreMeshes, roadMeshes, roadMarkingMeshes, roadCurbMeshes, roadFurnitureMeshes, roadBodies };
 }
 
 function addPhysicalProbe(scene, mesh, mass, shape, options = {}) {
@@ -934,11 +923,6 @@ let shoreMeshes;
 let roadBodies;
 let tunnels;
 let tunnelMeshes;
-let tunnelBodies;
-let tunnelProbeMesh = null;
-let tunnelProbeStableFrames = 0;
-let lastTunnelProbePosition = null;
-let tunnelProbeRoadY = null;
 let havokAttemptRunning = false;
 let havokInstance = null;
 let vehicle = null;
@@ -1013,13 +997,6 @@ async function enableHavokPhysics() {
         roadBodies.set(key, body);
       }
     }
-    for (const [key, mesh] of tunnelMeshes) {
-      if (!tunnelBodies.has(key)) {
-        const body = addPhysicalProbe(scene, mesh, 0, PhysicsShapeType.MESH, { friction: 0.92, restitution: 0.01 });
-        tunnelBodies.set(key, body);
-      }
-    }
-
     const roadProbeTarget = findStableRoadProbeSample(roadSamples);
     if (!roadProbeTarget) throw new Error("Could not select a flat road segment for Havok contact test.");
     const vehicleSpawnTarget = findStableRoadProbeSample(roadSamples, roadProbeTarget.sample, 18);
@@ -1076,41 +1053,6 @@ async function enableHavokPhysics() {
     roadProbeMaterial.roughness = 0.5;
     roadProbeMesh.material = roadProbeMaterial;
     addPhysicalProbe(scene, roadProbeMesh, 18, PhysicsShapeType.BOX, { friction: 1.8, restitution: 0.01 });
-
-    const vehiclePosition = vehicle.getPosition();
-    let tunnelProbeTarget = null;
-    for (const tunnel of tunnels) {
-      for (const sample of tunnel.path) {
-        const dx = sample.x - vehiclePosition.x;
-        const dz = sample.z - vehiclePosition.z;
-        const distanceSquared = dx * dx + dz * dz;
-        if (!tunnelProbeTarget || distanceSquared < tunnelProbeTarget.distanceSquared) {
-          tunnelProbeTarget = { sample, distanceSquared };
-        }
-      }
-    }
-    if (tunnelProbeTarget) {
-      tunnelProbeRoadY = tunnelProbeTarget.sample.y;
-      tunnelProbeMesh = MeshBuilder.CreateBox("tunnel-ceiling-collision-probe", { size: 1 }, scene);
-      tunnelProbeMesh.position.set(
-        tunnelProbeTarget.sample.x,
-        tunnelProbeTarget.sample.y + 1.5,
-        tunnelProbeTarget.sample.z
-      );
-      const tunnelProbeMaterial = new StandardMaterial("tunnel-probe-material", scene);
-      tunnelProbeMaterial.diffuseColor = new Color3(0.76, 0.28, 0.92);
-      tunnelProbeMaterial.emissiveColor = new Color3(0.12, 0.025, 0.18);
-      tunnelProbeMaterial.metallic = 0.18;
-      tunnelProbeMaterial.roughness = 0.46;
-      tunnelProbeMesh.material = tunnelProbeMaterial;
-      const tunnelProbeAggregate = addPhysicalProbe(
-        scene, tunnelProbeMesh, 8, PhysicsShapeType.BOX, { friction: 1.6, restitution: 0.005 }
-      );
-      // Launch from inside the bore. If the arch collider is missing, the
-      // test body will rise above the expected roof height instead of striking it.
-      tunnelProbeAggregate.body.setLinearVelocity(new Vector3(0, 12, 0));
-      labState.tunnelProbePeakY = tunnelProbeMesh.position.y;
-    }
 
     for (let i = 0; i < 5; i += 1) {
       spawnDynamicBox(44 + (i % 2) * 6, 8 + i * 5.5, 32);
@@ -1266,7 +1208,6 @@ async function boot() {
     roadBodies = environment.roadBodies;
     tunnels = environment.tunnels;
     tunnelMeshes = environment.tunnelMeshes;
-    tunnelBodies = environment.tunnelBodies;
     labState.tunnelCount = environment.tunnelStats.count;
     labState.tunnelLength = Number(environment.tunnelStats.totalLength.toFixed(1));
     labState.tunnelChunks = environment.tunnelStats.chunks;
@@ -1336,27 +1277,6 @@ async function boot() {
         lastProbeY = currentY;
         labState.probeStableFrames = probeStableFrames;
       }
-      if (tunnelProbeMesh) {
-        const position = tunnelProbeMesh.position;
-        labState.tunnelProbeY = Number(position.y.toFixed(3));
-        labState.tunnelProbeYAtRoof = tunnelProbeRoadY === null
-          ? null
-          : Number((tunnelProbeRoadY + TUNNEL_CLEAR_HEIGHT).toFixed(3));
-        labState.tunnelProbePeakY = Number(Math.max(
-          labState.tunnelProbePeakY ?? -Infinity,
-          position.y
-        ).toFixed(3));
-        if (lastTunnelProbePosition) {
-          const movement = Math.hypot(
-            position.x - lastTunnelProbePosition.x,
-            position.y - lastTunnelProbePosition.y,
-            position.z - lastTunnelProbePosition.z
-          );
-          tunnelProbeStableFrames = movement < 0.025 ? tunnelProbeStableFrames + 1 : 0;
-        }
-        lastTunnelProbePosition = { x: position.x, y: position.y, z: position.z };
-        labState.tunnelProbeStableFrames = tunnelProbeStableFrames;
-      }
       if (roadProbeMesh) {
         const position = roadProbeMesh.position;
         const roadContact = nearestRoadSurfaceInfo(position.x, position.z, roadSamples);
@@ -1391,7 +1311,7 @@ async function boot() {
           waterMeta.textContent = `Water: ${labState.riverCount} rivers · ${labState.lakeCount} lakes · ${waterMeshes.size} chunks · ${labState.bridgeCandidateCount} spans · ${labState.bridgeGirderSegments} girders · ${labState.bridgePiers} piers`;
         }
         labState.tunnelMeshCount = tunnelMeshes.size;
-        labState.tunnelBodyCount = tunnelBodies.size;
+        labState.tunnelBodyCount = 0;
         if (tunnelMeta) {
           tunnelMeta.textContent = `Open mountain passes: ${labState.tunnelCount} cuts · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} entrance frames`;
         }
