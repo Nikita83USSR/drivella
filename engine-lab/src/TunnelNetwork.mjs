@@ -149,18 +149,28 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     // Extend the lined bore outward until the mountain roof has enough
     // clearance for a vehicle, instead of assuming a fixed number of samples.
     // Water approaches stop extension so a tunnel never absorbs a bridge.
-    const maxPortalExtensionSamples = 24;
+    const maxPortalExtensionSamples = Math.min(128, Math.max(0, samples.length - indices.length - 2));
     const collisionGuardSamples = 2;
     const startBoreExtension = [];
     const endBoreExtension = [];
+    let startBoreStopReason = "extension-limit";
+    let endBoreStopReason = "extension-limit";
     for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[0] - offset + samples.length) % samples.length];
-      if (isWaterApproach(candidate) || candidate.cover < TUNNEL_MIN_ROOF_COVER) break;
+      if (candidate.cover < TUNNEL_MIN_ROOF_COVER) {
+        startBoreStopReason = "headroom-clear";
+        break;
+      }
+      // A river approach does not end a bore while the natural mountain roof
+      // still covers the road. It may become a tunnel-to-bridge transition.
       startBoreExtension.unshift(candidate);
     }
     for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
       const candidate = samples[(indices[indices.length - 1] + offset) % samples.length];
-      if (isWaterApproach(candidate) || candidate.cover < TUNNEL_MIN_ROOF_COVER) break;
+      if (candidate.cover < TUNNEL_MIN_ROOF_COVER) {
+        endBoreStopReason = "headroom-clear";
+        break;
+      }
       endBoreExtension.push(candidate);
     }
     const borePath = [...startBoreExtension, ...path, ...endBoreExtension];
@@ -198,6 +208,8 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       minHeadroom: TUNNEL_CLEAR_HEIGHT,
       startBoreExtensionSamples: startBoreExtension.length,
       endBoreExtensionSamples: endBoreExtension.length,
+      startBoreStopReason,
+      endBoreStopReason,
       cutStartExtensionSamples: startCollisionGuard.length + startBoreExtension.length,
       cutEndExtensionSamples: endCollisionGuard.length + endBoreExtension.length,
       cutPortalStartIndex: startCollisionGuard.length,
