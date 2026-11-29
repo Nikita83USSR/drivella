@@ -1393,7 +1393,7 @@ async function boot() {
         labState.tunnelMeshCount = tunnelMeshes.size;
         labState.tunnelBodyCount = tunnelBodies.size;
         if (tunnelMeta) {
-          tunnelMeta.textContent = `Tunnels: ${labState.tunnelCount} bores · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} portals`;
+          tunnelMeta.textContent = `Open mountain passes: ${labState.tunnelCount} cuts · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} entrance frames`;
         }
         const biomeTotals = { trees: 0, grass: 0, reeds: 0, rocks: 0 };
         const biomeDistribution = {};
