@@ -192,6 +192,9 @@ try {
         && effects?.vehicleOutlineMethod === "screen-space-normal-depth"
         && ["GLSL", "WGSL"].includes(effects?.vehicleOutlineShaderLanguage)
         && effects?.vehicleOutlineDepthReference > 0
+        && effects?.vehicleOutlineMsaaSamples >= 2
+        && effects?.vehicleOutlineMsaaSamples <= 4
+        && effects?.vehicleOutlineLinearSampling === true
         && effects?.vehicleOutlineRenderTargetReady === true
         && effects?.vehicleOutlinePostProcessCreated === true
         && effects?.vehicleOutlinePostProcessReady === true
@@ -324,6 +327,9 @@ try {
       || illuminatedHeadlights.vehicleOutlineMethod !== "screen-space-normal-depth"
       || !["GLSL", "WGSL"].includes(illuminatedHeadlights.vehicleOutlineShaderLanguage)
       || illuminatedHeadlights.vehicleOutlineDepthReference <= 0
+      || illuminatedHeadlights.vehicleOutlineMsaaSamples < 2
+      || illuminatedHeadlights.vehicleOutlineMsaaSamples > 4
+      || illuminatedHeadlights.vehicleOutlineLinearSampling !== true
       || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
