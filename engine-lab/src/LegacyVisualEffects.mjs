@@ -829,7 +829,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         const width = Math.max(1, this.engine.getRenderWidth(true));
         const height = Math.max(1, this.engine.getRenderHeight(true));
         effect.setFloat("screenAspect", width / height);
-        effect.setFloat("opticsEnabled", this.lensFlaresEnabled ? 1 : 0);
+        // Lamp diffraction is rendered by world-space camera billboards at
+        // the actual lens anchors. Keeping this screen pass compiled provides
+        // the GLSL/WGSL diagnostics, but drawing it as well would create a
+        // second, camera-space copy that can appear detached from the lamps.
+        effect.setFloat("opticsEnabled", 0);
 
         const transform = this.camera.getTransformationMatrix();
         const viewport = this.camera.viewport.toGlobal(width, height);
@@ -1167,8 +1171,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
 
-      item.plane.isVisible = false;
-      item.plane.visibility = 0;
+      // Render the same eight-ray alpha map as a camera-facing 3D quad.
+      // Its centre is the real world-space lens anchor, so perspective and
+      // camera motion are handled by Babylon's normal scene projection.
+      item.plane.isVisible = intensity > 0.035;
+      item.plane.visibility = intensity > 0.035 ? 1 : 0;
 
       // The old shader uses one radius for the aura and eight-point cross.
       // Keep the same world-space lens anchor but size the billboard to the
@@ -1216,6 +1223,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         error: Number((item.anchorError ?? Infinity).toFixed(6)),
         sourceLensDistance: Number(sourceLensDistance.toFixed(5)),
         screenPosition: item.projectedScreenPosition ?? null,
+        billboardVisible: Boolean(item.plane?.isVisible && item.plane.visibility > 0.035),
+        billboardWorldSize: Number(item.plane?.scaling?.x?.toFixed?.(5) ?? 0),
         visible: Number(item.intensity ?? 0) > 0.035,
         radiusPixels: item.radiusPixels,
         intensity: Number((item.intensity ?? 0).toFixed(3)),
