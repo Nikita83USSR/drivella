@@ -445,7 +445,7 @@ try {
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
       rearSlipDegrees:s.vehicleRearSlipAngleDegrees,yawRate:s.vehicleYawRate,
-      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,stabilityEnabled:s.vehicleStabilityEnabled,stabilityActive:s.vehicleStabilityActive,stabilityBrakeForce:s.vehicleStabilityBrakeForce,stabilityBrakeSide:s.vehicleStabilityBrakeSide,stabilityYawTorque:s.vehicleStabilityYawTorque,targetYawRate:s.vehicleTargetYawRate,yawRateError:s.vehicleYawRateError,stabilitySlipDegrees:s.vehicleStabilitySlipAngleDegrees,tractionControlActive:s.vehicleTractionControlActive,tractionControlReduction:s.vehicleTractionControlReduction,parked:s.vehicleParked,
+      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,handbrake:s.vehicleHandbrake,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,stabilityEnabled:s.vehicleStabilityEnabled,stabilityActive:s.vehicleStabilityActive,stabilityBrakeForce:s.vehicleStabilityBrakeForce,stabilityBrakeSide:s.vehicleStabilityBrakeSide,stabilityYawTorque:s.vehicleStabilityYawTorque,targetYawRate:s.vehicleTargetYawRate,yawRateError:s.vehicleYawRateError,stabilitySlipDegrees:s.vehicleStabilitySlipAngleDegrees,tractionControlActive:s.vehicleTractionControlActive,tractionControlReduction:s.vehicleTractionControlReduction,parked:s.vehicleParked,
       driveRequested:s.vehicleDriveRequested,totalSpringLoad:s.vehicleTotalSpringLoad,rearLongitudinalForce:s.vehicleRearLongitudinalForce,totalLongitudinalForce:s.vehicleTotalLongitudinalForce,
       velocityX:s.vehicleVelocityX,velocityY:s.vehicleVelocityY,velocityZ:s.vehicleVelocityZ,
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
@@ -511,11 +511,11 @@ try {
     null,{timeout:5000});
   await page.waitForTimeout(500);
   handlingSamples.corner=await sampleVehicle();
-  await page.keyboard.down(" ");
+  await page.keyboard.down("Space");
   await page.waitForTimeout(240);
   handlingSamples.handbrake=await sampleVehicle();
   await page.keyboard.up("d");
-  await page.keyboard.up(" ");
+  await page.keyboard.up("Space");
   await page.keyboard.down("a");
   await page.waitForTimeout(450);
   handlingSamples.countersteer=await sampleVehicle();
@@ -526,7 +526,7 @@ try {
   if(Math.abs(handlingSamples.corner.slipDegrees)>6.0){
     throw new Error("Normal steering exceeded the no-drift slip envelope: "+JSON.stringify(handlingSamples.corner));
   }
-  if(handlingSamples.handbrake.stabilityEnabled!==false||handlingSamples.handbrake.stabilityBrakeForce!==0
+  if(handlingSamples.handbrake.handbrake!==true||handlingSamples.handbrake.stabilityEnabled!==false||handlingSamples.handbrake.stabilityBrakeForce!==0
       ||handlingSamples.handbrake.tractionControlActive!==false){
     throw new Error("Handbrake must release ESC/TCS intervention to permit an intentional rear slide: "+JSON.stringify(handlingSamples.handbrake));
   }
@@ -551,12 +551,12 @@ try {
   const spinStart=await sampleVehicle();
   await page.keyboard.down("w");
   await page.keyboard.down("d");
-  await page.keyboard.down(" ");
+  await page.keyboard.down("Space");
   await page.waitForTimeout(180);
-  await page.keyboard.up(" ");
+  await page.keyboard.up("Space");
   await page.waitForTimeout(700);
   handlingSamples.spin=await sampleVehicle();
-  await page.keyboard.up(" ");
+  await page.keyboard.up("Space");
   await page.keyboard.up("d");
   await page.keyboard.up("w");
   await page.keyboard.down("s");
