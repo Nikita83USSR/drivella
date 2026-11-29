@@ -200,6 +200,8 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       endBoreExtensionSamples: endBoreExtension.length,
       cutStartExtensionSamples: startCollisionGuard.length + startBoreExtension.length,
       cutEndExtensionSamples: endCollisionGuard.length + endBoreExtension.length,
+      cutPortalStartIndex: startCollisionGuard.length,
+      cutPortalEndIndex: startCollisionGuard.length + borePath.length - 1,
       path: Object.freeze(path),
       borePath: Object.freeze(borePath),
       cutPath: Object.freeze(cutPath),
