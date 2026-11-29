@@ -530,8 +530,8 @@ try {
   if(handlingSamples.corner.stabilityEnabled!==true||handlingSamples.corner.stabilityActive!==true){
     throw new Error("ESP drift guard did not intervene during a normal non-handbrake corner: "+JSON.stringify(handlingSamples.corner));
   }
-  if(Math.abs(handlingSamples.corner.slipDegrees)>6.0){
-    throw new Error("Normal steering exceeded the no-drift slip envelope: "+JSON.stringify(handlingSamples.corner));
+  if(Math.abs(handlingSamples.corner.rearSlipDegrees)>5.5){
+    throw new Error("Normal steering exceeded the rear-axle slip envelope: "+JSON.stringify(handlingSamples.corner));
   }
   if(handlingSamples.handbrake.handbrake!==true||handlingSamples.handbrake.stabilityEnabled!==false||handlingSamples.handbrake.stabilityBrakeForce!==0
       ||handlingSamples.handbrake.tractionControlActive!==false){
