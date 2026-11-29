@@ -905,13 +905,18 @@ export class LegacyVisualEffects {
           : item.kind === "red"
             ? new Color3(1, 0.045, 0.085)
             : new Color3(0.82, 0.93, 1.0);
-      const flareColor = colorPeak > 0.001
-        ? new Color3(
-          sourceColor.r / colorPeak,
-          sourceColor.g / colorPeak,
-          sourceColor.b / colorPeak
-        )
-        : fallbackColor;
+      // Keep projector diffraction at the old luminous cyan-blue level:
+      // the tiny core mesh is intentionally much more saturated than its halo.
+      // Other lamp families inherit their actual live material hue.
+      const flareColor = isHeadlamp
+        ? fallbackColor
+        : colorPeak > 0.001
+          ? new Color3(
+            sourceColor.r / colorPeak,
+            sourceColor.g / colorPeak,
+            sourceColor.b / colorPeak
+          )
+          : fallbackColor;
       item.flareMaterial.diffuseColor.copyFrom(flareColor.scale(intensity));
       item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
