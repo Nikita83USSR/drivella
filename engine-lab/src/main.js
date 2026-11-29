@@ -1405,7 +1405,7 @@ async function enableHavokPhysics() {
     followCameraTarget = null;
     updateFollowCamera(true);
     updateCameraLabel();
-    if (vehicleMeta) vehicleMeta.textContent = "Countach loaded · 4 independent suspensions · RWD";
+    if (vehicleMeta) vehicleMeta.textContent = "Countach loaded · filtered suspension · ESC / TCS · handbrake drift";
 
     probeMesh = MeshBuilder.CreateBox("falling-physics-probe", { size: 3 }, scene);
     // Keep the terrain collision probe on the broad, flat garage apron and
