@@ -6,7 +6,7 @@ const WHEEL_PARTS=new Set(["front_tyre","front_rims","front_extra_NoMaterial","r
 const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}),Object.freeze({key:"frontRight",axle:"front",side:1}),Object.freeze({key:"rearLeft",axle:"rear",side:-1}),Object.freeze({key:"rearRight",axle:"rear",side:1})]);
 // Babylon 9.37.2 PhysicsMotionType enum: STATIC=0, ANIMATED=1, DYNAMIC=2.
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
-const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchStiffness:22000,pitchDamping:11500,maxPitchTorque:24000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:10500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.30,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:12000,stabilityMaxBrake:1800,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
+const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchStiffness:22000,pitchDamping:11500,maxPitchTorque:24000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:10500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.30,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:12000,stabilityMaxBrake:1800,stabilityYawTorqueGain:7800,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function calculateSuspensionTravel(length){
  return clamp(Number.isFinite(length)?length:P.max,P.min,P.max);
@@ -40,7 +40,7 @@ export function calculateStabilityControl({speed,forwardSpeed,steerAngle,yawRate
  const lateral=Number.isFinite(lateralSpeed)?lateralSpeed:0;
  const steer=Number.isFinite(steerAngle)?steerAngle:0;
  const actualYaw=Number.isFinite(yawRate)?yawRate:0;
- const base={enabled:!handbrake&&safeSpeed>=P.stabilityMinSpeed,active:false,desiredYawRate:0,yawRateError:0,slipAngle:Math.atan2(lateral,Math.max(Math.abs(forward),2)),brakeForce:0,brakeSide:0};
+ const base={enabled:!handbrake&&safeSpeed>=P.stabilityMinSpeed,active:false,desiredYawRate:0,yawRateError:0,slipAngle:Math.atan2(lateral,Math.max(Math.abs(forward),2)),brakeForce:0,brakeSide:0,yawTorque:0};
  if(!base.enabled||!Number.isFinite(wheelbase)||wheelbase<=0)return base;
  const desiredYawRate=forward*Math.tan(steer)/wheelbase;
  const yawRateError=actualYaw-desiredYawRate;
@@ -50,7 +50,8 @@ export function calculateStabilityControl({speed,forwardSpeed,steerAngle,yawRate
  const demand=Math.max(yawExcess,slipExcess);
  const brakeForce=clamp(demand*P.stabilityBrakeGain,0,P.stabilityMaxBrake);
  const brakeSide=yawExcess>=slipExcess&&yawExcess>0?-Math.sign(yawRateError):Math.sign(lateral);
- return {...base,active:brakeForce>=40,desiredYawRate,yawRateError,slipAngle,brakeForce,brakeSide};
+ const yawTorque=clamp(-yawRateError*P.stabilityYawTorqueGain,-P.stabilityMaxYawTorque,P.stabilityMaxYawTorque);
+ return {...base,active:brakeForce>=40||Math.abs(yawTorque)>=80,desiredYawRate,yawRateError,slipAngle,brakeForce,brakeSide,yawTorque};
 }
 export function calculatePopUpHeadlightAngle(deploy){const d=clamp(Number(deploy)||0,0,1),ease=d*d*(3-2*d);return Math.PI*.25*(1-ease);}
 const POP_LAMP_FACE_H=.22;
@@ -460,6 +461,7 @@ export class VehicleController{
    wheelbase:this.metrics.wheelbase,handbrake:this.handbrake
   });
   this.stabilityControlState=stability;this.tractionControlActive=false;this.tractionControlReduction=0;
+  if(stability.enabled&&stability.active&&Math.abs(stability.yawTorque)>1)this.aggregate.body.applyTorque(new Vector3(0,stability.yawTorque,0));
   this.driveRequested=drive;this.brakeRequested=braking;
   const aero=P.drag*speed*speed,rolling=Math.abs(fwd)>.15?Math.sign(fwd)*this.mass*9.81*P.rolling:0,dragWheel=-(aero+rolling)*.25,driveRear=drive*.5,contacts=new Map();
   this.appliedDriveForceWorld.set(0,0,0);
@@ -619,7 +621,7 @@ export class VehicleController{
    frontGrip:P.frontGrip,rearGrip:P.rearGrip,rearHandbrakeGrip:P.rearHandbrakeGrip,maxLateralAccel:P.maxLateralAccel,steerLimit:Number(calculateSpeedSteerLimit(motion.speed,this.metrics.wheelbase,P.maxLateralAccel,P.maxSteer).toFixed(4)),parked:this.parked,
    throttle:this.throttle,handbrake:this.handbrake,driveRequested:Number(this.driveRequested.toFixed(1)),brakeRequested:Number(this.brakeRequested.toFixed(1)),
    stabilityControlEnabled:this.stabilityControlState.enabled,stabilityControlActive:this.stabilityControlState.active,
-   stabilityBrakeForce:Number(this.stabilityControlState.brakeForce.toFixed(1)),stabilityBrakeSide:this.stabilityControlState.brakeSide,
+   stabilityBrakeForce:Number(this.stabilityControlState.brakeForce.toFixed(1)),stabilityBrakeSide:this.stabilityControlState.brakeSide,stabilityYawTorque:Number(this.stabilityControlState.yawTorque.toFixed(1)),
    targetYawRate:Number(this.stabilityControlState.desiredYawRate.toFixed(4)),yawRateError:Number(this.stabilityControlState.yawRateError.toFixed(4)),
    stabilitySlipAngleDegrees:Number((this.stabilityControlState.slipAngle*57.2957795).toFixed(2)),
    tractionControlActive:this.tractionControlActive,tractionControlReduction:Number(this.tractionControlReduction.toFixed(3)),
