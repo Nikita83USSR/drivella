@@ -255,6 +255,7 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
     colors: [],
     indices: [],
     segmentCount: 0,
+    openCutSegmentCount: 0,
     portalCount: 0,
     ribCount: 0,
     lightSegments: 0,
@@ -273,20 +274,11 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
       if (!isSegmentInChunk(a, b, chunkX, chunkZ, chunkSize)) continue;
       includedTunnel = true;
 
-      const archA = sections[index];
-      const archB = sections[index + 1];
-      for (let ring = 0; ring < archA.length - 1; ring += 1) {
-        const shade = ring >= 4 && ring <= 8 ? TUNNEL_COLORS.lining : TUNNEL_COLORS.liningShade;
-        addQuad(geometry, origin, archA[ring], archA[ring + 1], archB[ring + 1], archB[ring], shade);
-      }
-
-      for (const side of [-1, 1]) {
-        const archPointA = archA[side < 0 ? 0 : archA.length - 1];
-        const archPointB = archB[side < 0 ? 0 : archB.length - 1];
-        const bottomA = tunnelSideBottom(a, side);
-        const bottomB = tunnelSideBottom(b, side);
-        addQuad(geometry, origin, bottomA, archPointA, archPointB, bottomB, TUNNEL_COLORS.liningShade);
-      }
+      // Keep these as open mountain cuts. The terrain is carved down to
+      // the grade-limited road profile, so continuous tunnel roof/side panels
+      // would be unnecessary and could create an enclosed or blocked passage.
+      // Only spaced structural ribs, portal frames and service lights remain.
+      geometry.openCutSegmentCount += 1;
 
       // Continuous cyan service strips sit just inside both shoulders.
       for (const side of [-1, 1]) {
