@@ -159,7 +159,7 @@ assert.ok(tunnelSpatialStats.segmentCount >= tunnels.length * 7,
   "tunnel cover corridors must be indexed for terrain generation");
 let tunnelChunks = 0;
 let tunnelSegments = 0;
-let openCutSegments = 0;
+let boreSegments = 0;
 let tunnelPortals = 0;
 let tunnelRibs = 0;
 let tunnelLightSegments = 0;
@@ -206,12 +206,18 @@ for (const tunnel of tunnels) {
   // stay absent throughout the full vehicle envelope.
   assert.ok(tunnel.cutPath.length >= tunnel.path.length,
     `${tunnel.id} bore collision path must include the complete tunnel route`);
-  assert.ok(tunnel.cutStartExtensionSamples >= 0 && tunnel.cutEndExtensionSamples >= 0,
-    `${tunnel.id} bore metadata must report portal extension lengths`);
+  assert.ok(tunnel.cutStartExtensionSamples >= tunnel.startBoreExtensionSamples
+      && tunnel.cutEndExtensionSamples >= tunnel.endBoreExtensionSamples,
+    `${tunnel.id} bore metadata must report portal and collision guard extension lengths`);
+  assert.equal(tunnel.start, tunnel.borePath[0],
+    `${tunnel.id} entrance portal must be placed at the real bore opening`);
+  assert.equal(tunnel.end, tunnel.borePath[tunnel.borePath.length - 1],
+    `${tunnel.id} exit portal must be placed at the real bore opening`);
   const cutProbeIndices = [
-    0, 5, 6,
+    0, Math.min(5, tunnel.cutPath.length - 1),
+    tunnel.cutStartExtensionSamples,
     Math.floor(tunnel.cutPath.length * 0.5),
-    tunnel.cutPath.length - 7,
+    Math.max(0, tunnel.cutPath.length - tunnel.cutEndExtensionSamples - 1),
     tunnel.cutPath.length - 1
   ];
   let checkedCutProbes = 0;
@@ -253,7 +259,7 @@ for (const key of roadStats.chunkKeys) {
   assert.equal(geometry.indices.length % 3, 0, `tunnel chunk ${key} has incomplete triangles`);
   if (geometry.indices.length) tunnelChunks += 1;
   tunnelSegments += geometry.segmentCount;
-  openCutSegments += geometry.openCutSegmentCount;
+  boreSegments += geometry.boreSegmentCount;
   tunnelPortals += geometry.portalCount;
   tunnelRibs += geometry.ribCount;
   tunnelLightSegments += geometry.lightSegments;
@@ -261,8 +267,8 @@ for (const key of roadStats.chunkKeys) {
   tunnelLiningPanels += geometry.liningPanelCount;
 }
 assert.ok(tunnelChunks >= 1, "tunnel bores must be generated in streamed world chunks");
-assert.ok(tunnelSegments > 0, "open mountain cuts must cover the detected overhung road sections");
-assert.equal(openCutSegments, tunnelSegments, "every overhung road segment must stay open without continuous roof panels");
+assert.ok(tunnelSegments > 0, "mountain bores must cover the detected overhung road sections");
+assert.equal(boreSegments, tunnelSegments, "every bore segment must have continuous lining and a matching terrain collision gap");
 assert.equal(tunnelPortals, tunnels.length * 2, "every tunnel must have an entrance and an exit portal");
 assert.ok(tunnelRibs > 0, "tunnel bores must have repeated structural ribs");
 assert.ok(tunnelLightSegments > 0, "tunnel interiors must have continuous local light strips");
@@ -271,7 +277,7 @@ assert.equal(tunnelLiningSegments, tunnelSegments,
 assert.ok(tunnelLiningPanels > tunnelLiningSegments * 10,
   "the bore must include a continuous roof and both side-wall panels between portals");
 console.log("MOUNTAIN BORE TEST PASS", JSON.stringify({
-  tunnelChunks, tunnelSegments, openCutSegments, tunnelPortals, tunnelRibs,
+  tunnelChunks, tunnelSegments, boreSegments, tunnelPortals, tunnelRibs,
   tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels
 }));
 
