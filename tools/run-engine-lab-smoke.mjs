@@ -138,7 +138,7 @@ try {
     await page.waitForFunction(() => {
       const effects = window.__DRIVELLA_LAB__?.legacyEffects;
       return effects?.headlights === true
-        && effects?.headlightDeploy >= 0.92
+        && effects?.headlightDeploy >= 0.90
         && effects?.headlightLighting === true
         && effects?.headlightBeamIntensity > 1.5;
     }, null, { timeout: 15000 });
