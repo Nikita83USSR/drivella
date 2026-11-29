@@ -6,7 +6,7 @@ const WHEEL_PARTS=new Set(["front_tyre","front_rims","front_extra_NoMaterial","r
 const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}),Object.freeze({key:"frontRight",axle:"front",side:1}),Object.freeze({key:"rearLeft",axle:"rear",side:-1}),Object.freeze({key:"rearRight",axle:"rear",side:1})]);
 // Babylon 9.37.2 PhysicsMotionType enum: STATIC=0, ANIMATED=1, DYNAMIC=2.
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
-const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:6500,maxPitchTorque:9000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
+const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,visualSuspensionOffset:.025,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:6500,maxPitchTorque:9000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normalizeVehicleKey(event){
  const raw=String(event?.key??"").toLowerCase();
@@ -14,6 +14,12 @@ function normalizeVehicleKey(event){
 }
 export function calculateSuspensionTravel(length){
  return clamp(Number.isFinite(length)?length:P.max,P.min,P.max);
+}
+// Keep the rendered hubs attached to the axles; physics may use full travel, but visible wheels get only a small local bump movement.
+export function calculateWheelVisualTravel(actualTravel,rest=P.rest,maxOffset=P.visualSuspensionOffset){
+ if(!Number.isFinite(rest)||!Number.isFinite(maxOffset)||maxOffset<0)throw new TypeError("Wheel visual travel requires a finite rest length and a non-negative offset.");
+ const safeTravel=Number.isFinite(actualTravel)?actualTravel:rest;
+ return clamp(safeTravel,rest-maxOffset,rest+maxOffset);
 }
 // Project the wheel-centre position onto the chassis-local suspension axis.
 export function calculateSuspensionLengthAlongAxis(anchor,contactPoint,contactNormal,wheelRadius,suspensionDown){
@@ -437,7 +443,7 @@ export class VehicleController{
   return Boolean(this.headlightDeployTarget);
  }
  buildWheels(){
-  for(const w of WHEELS){const pivot=new TransformNode("countach-wheel-pivot-"+w.key,this.scene);this.wheelPivots.set(w.key,pivot);
+  for(const w of WHEELS){const pivot=new TransformNode("countach-wheel-pivot-"+w.key,this.scene);pivot.parent=this.chassis;const mount=this.wheelMount(w);pivot.position.copyFrom(mount);this.wheelPivots.set(w.key,pivot);
    const c=this.metrics.wheelCenters[w.axle],signed=[w.side*c[0],c[1],c[2]],names=w.axle==="front"?["front_tyre","front_rims","front_extra_NoMaterial"]:["rear_tyre","rear_rims"];
    for(const n of names){const src=this.model.parts.get(n);if(!src)continue;const sided=w.side<0?mirrorX(src):src,local=wheelAtPivot(sided),mat=n.endsWith("_tyre")?"tyre":n.endsWith("_rims")?"rims":"wheelExtra";
     triangleMesh(this.scene,"countach-"+w.key+"-"+n,local,pivot,this.materials.get(mat));
@@ -577,20 +583,17 @@ export class VehicleController{
   this.wheelContacts=contacts;
  }
  syncVisuals(){
-  if(!this.chassis||this.chassis.isDisposed?.())return;const m=this.bodyMatrix(),bodyRotation=this.chassis.rotationQuaternion??Quaternion.Identity();
-  const suspensionDown=Vector3.TransformNormal(new Vector3(0,-1,0),m).normalize();
+  if(!this.chassis||this.chassis.isDisposed?.())return;
   for(const w of WHEELS){
    const c=this.wheelContacts.get(w.key),pivot=this.wheelPivots.get(w.key);if(!pivot)continue;
-   // Recompute the mount from the current rigid-body pose every render frame.
-   // Wheel centres can move only along the suspension travel axis; the road
-   // normal never gets to push a tyre sideways or let it lag behind the body.
-   const anchor=Vector3.TransformCoordinates(this.wheelMount(w),m);
-   const travel=c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max;
-   const centre=anchor.add(suspensionDown.scale(travel));
-   pivot.position.copyFrom(centre);
+   // The hub is chassis-local: only a few centimetres of vertical compliance
+   // remain visible. Acceleration, braking and road normals cannot translate it fore/aft.
+   const mount=this.wheelMount(w),travel=c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max;
+   const visualTravel=calculateWheelVisualTravel(travel);
+   pivot.position.copyFrom(mount);pivot.position.y-=visualTravel;
    const steer=Quaternion.RotationAxis(Vector3.Up(),c?.steerAngle??0);
    const spin=Quaternion.RotationAxis(Vector3.Right(),this.wheelSpin.get(w.key)??0);
-   pivot.rotationQuaternion=bodyRotation.multiply(steer).multiply(spin);
+   pivot.rotationQuaternion=steer.multiply(spin);
   }
   const frameDt=clamp((this.scene.getEngine()?.getDeltaTime?.()??16.667)/1000,0,.05);
   this.headlightDeploy+=(this.headlightDeployTarget-this.headlightDeploy)*(1-Math.exp(-7*frameDt));
@@ -603,16 +606,20 @@ export class VehicleController{
   const p=this.chassis.position,v=this.aggregate.body.getLinearVelocity(),massProperties=this.aggregate.body.getMassProperties(),gravityFactor=this.aggregate.body.getGravityFactor(),e=(this.chassis.rotationQuaternion??Quaternion.Identity()).toEulerAngles();
   const matrix=this.bodyMatrix(),angular=this.aggregate.body.getAngularVelocity(),yaw=this.yawOf(matrix);
   const pitchAxis=Vector3.TransformNormal(Vector3.Right(),matrix).normalize(),pitchRate=Vector3.Dot(angular,pitchAxis);
-  const suspensionUp=Vector3.TransformNormal(Vector3.Up(),matrix).normalize(),suspensionDown=suspensionUp.scale(-1);
   const motion=calculateVehicleMotionTelemetry(v,yaw,angular.y);
-  const wheels=WHEELS.map(w=>{const c=this.wheelContacts.get(w.key),anchor=Vector3.TransformCoordinates(this.wheelMount(w),matrix),centre=this.wheelPivots.get(w.key)?.position,travel=c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max,expectedCentre=anchor.add(suspensionDown.scale(travel));return {
+  const wheels=WHEELS.map(w=>{
+   const c=this.wheelContacts.get(w.key),mount=this.wheelMount(w),anchor=Vector3.TransformCoordinates(mount,matrix),localCentre=this.wheelPivots.get(w.key)?.position;
+   const travel=c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max,visualTravel=calculateWheelVisualTravel(travel),expectedLocal=mount.clone();
+   expectedLocal.y-=visualTravel;
+   const centre=localCentre?Vector3.TransformCoordinates(localCentre,matrix):null;
+   return {
    key:w.key,axle:w.axle,contact:Boolean(c?.hit),compression:Number((c?.compression??0).toFixed(4)),
    springForce:Number((c?.springForce??0).toFixed(1)),springCompressionForce:Number((c?.springCompressionForce??0).toFixed(1)),
    damperForce:Number((c?.damperForce??0).toFixed(1)),bumpForce:Number((c?.bumpForce??0).toFixed(1)),rawSpringForce:Number((c?.rawSpringForce??0).toFixed(1)),
    anchorX:Number(anchor.x.toFixed(3)),anchorY:Number(anchor.y.toFixed(3)),anchorZ:Number(anchor.z.toFixed(3)),
    wheelCenterX:Number((centre?.x??anchor.x).toFixed(3)),wheelCenterY:Number((centre?.y??anchor.y-P.max).toFixed(3)),wheelCenterZ:Number((centre?.z??anchor.z).toFixed(3)),
-   lateralOffset:Number((centre?Vector3.Distance(centre,expectedCentre):0).toFixed(4)),
-   suspensionTravel:Number((c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max).toFixed(4)),supportOnly:Boolean(c?.support),
+   lateralOffset:Number((localCentre?Vector3.Distance(localCentre,expectedLocal):0).toFixed(4)),
+   suspensionTravel:Number((c?.hit||c?.support?calculateSuspensionTravel(c.suspensionLength):P.max).toFixed(4)),visualTravel:Number(visualTravel.toFixed(4)),supportOnly:Boolean(c?.support),
    suspensionLength:Number((c?.suspensionLength??P.max).toFixed(4)),pointVelocityY:Number((c?.pointVelocityY??0).toFixed(4)),suspensionVelocity:Number((c?.suspensionVelocity??c?.pointVelocityY??0).toFixed(4)),
    steering:Number((c?.steerAngle??0).toFixed(4)),
    lateralSpeed:Number((c?.lateralSpeed??0).toFixed(3)),longitudinalSpeed:Number((c?.longitudinalSpeed??0).toFixed(3)),
