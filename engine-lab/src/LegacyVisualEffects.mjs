@@ -71,7 +71,7 @@ const isVehicleOutlineExcludedMesh = (mesh) => {
     || name.startsWith("countach-bodyTailSignal");
 };
 
-const isVehicleTyreOutlineMesh = (mesh) => /_(?:front|rear)_tyre$/.test(String(mesh?.name ?? ""));
+const isVehicleTyreOutlineMesh = (mesh) => /(?:^|-)(?:front|rear)_tyre$/.test(String(mesh?.name ?? ""));
 
 class RoadHeadlightMaterialPlugin extends MaterialPluginBase {
   constructor(material, getState) {
