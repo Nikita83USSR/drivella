@@ -1621,7 +1621,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           generateMipMaps: false,
           doNotChangeAspectRatio: true,
           type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
-          samplingMode: Texture.NEAREST_SAMPLINGMODE,
+          // This target stores only white coverage, never facet normals/depth.
+          // Bilinear sampling here interpolates a scalar edge mask safely.
+          samplingMode: Texture.BILINEAR_SAMPLINGMODE,
           generateDepthBuffer: true,
           generateStencilBuffer: false,
           format: Constants.TEXTUREFORMAT_RGBA,
@@ -2114,8 +2116,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
       vehicleOutlineNormalDepthSamples: Number(this.vehicleInkNormalDepthSamples ?? 1),
       vehicleOutlineMsaaSamples: Number(this.vehicleInkMsaaSamples ?? 1),
-      vehicleOutlineLinearSampling: Boolean(this.vehicleInkLinearSampling),
-      vehicleOutlineMaskSampling: "nearest-normal-depth+separate-msaa-coverage",
+      vehicleOutlineNormalDepthSampling: "nearest",
+      vehicleOutlineCoverageSampling: "bilinear",
+      vehicleOutlineLinearSampling: true,
+      vehicleOutlineMaskSampling: "nearest-normal-depth+bilinear-msaa-coverage",
       vehicleOutlineSampleRadiusPixels: 0.92,
       vehicleOutlineInkOpacity: 0.84,
       vehicleOutlineDepthReference: Number(this.vehicleInkDepthReference.toFixed(3)),
