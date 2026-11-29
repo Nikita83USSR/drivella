@@ -852,7 +852,11 @@ try {
   // Chromium may surface handled fetch(HEAD) 404s for the absent music
   // slots as console errors. Suppress only the exact, pre-counted number;
   // all other 404s and all other console errors remain fatal.
-  if (observed404ConsoleErrors.length !== expectedMissingMusic404Count) {
+  // Depending on Chromium's fetch implementation, handled HEAD 404 responses
+  // may produce no console message, or one message per absent track. Accept
+  // only those two precise outcomes and suppress them only when all 14 match.
+  if (observed404ConsoleErrors.length !== 0
+    && observed404ConsoleErrors.length !== expectedMissingMusic404Count) {
     throw new Error("Unexpected browser 404 count outside the verified music slots: "
       + JSON.stringify({
         expectedMissingMusic404Count,
@@ -860,9 +864,12 @@ try {
         musicProbeResponses: [...musicProbeResponses.entries()]
       }));
   }
+  const suppressExpectedMusic404s = observed404ConsoleErrors.length === expectedMissingMusic404Count;
   let suppressedMusic404Count = 0;
   const unexpectedConsoleErrors = browserConsoleErrors.filter((message) => {
-    if (message.includes("404 Not Found") && suppressedMusic404Count < expectedMissingMusic404Count) {
+    if (suppressExpectedMusic404s
+      && message.includes("404 Not Found")
+      && suppressedMusic404Count < expectedMissingMusic404Count) {
       suppressedMusic404Count += 1;
       return false;
     }
