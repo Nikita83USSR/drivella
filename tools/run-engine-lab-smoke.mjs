@@ -828,7 +828,7 @@ try {
   const discoveredMusicNumbers = [...state.musicTrackNumbers].sort((a, b) => a - b);
   const expectedMissingMusic404Count = [...musicProbeResponses.values()]
     .filter((status) => status === 404).length;
-  const observed404ConsoleErrors = browserConsoleErrors.filter((message) => message.includes("404 Not Found"));
+  const observed404ConsoleErrors = browserConsoleErrors.filter((message) => message.includes("404 (Not Found)"));
   if (
     musicProbeResponses.size !== 20
     || expectedMusicNumbers.length !== state.musicTrackCount
@@ -868,7 +868,7 @@ try {
   let suppressedMusic404Count = 0;
   const unexpectedConsoleErrors = browserConsoleErrors.filter((message) => {
     if (suppressExpectedMusic404s
-      && message.includes("404 Not Found")
+      && message.includes("404 (Not Found)")
       && suppressedMusic404Count < expectedMissingMusic404Count) {
       suppressedMusic404Count += 1;
       return false;
