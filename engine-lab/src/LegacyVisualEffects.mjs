@@ -2020,56 +2020,33 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         : null,
       headlampGlowMeshCount: this.headlampGlowMeshes.length,
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
-      vehicleOutlineMeshCount: this.outlineMeshes.size,
-      vehicleOutlineGroupCount: this.outlineSelectionGroups.length,
-      vehicleOutlineLayerReady: Boolean(this.vehicleOutlineLayer),
-      vehicleOutlineWidth: this.vehicleOutlineLayer?.outlineThickness ?? this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
-      vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
-      vehicleOutlineOcclusionEnabled: Boolean(this.vehicleOutlineLayer?.useDepthOcclusion),
-      vehicleOutlineOcclusionThreshold: Number(this.vehicleOutlineLayer?.occlusionThreshold ?? 0),
-      vehicleOutlineMeshNames: [...this.outlineMeshes].map((mesh) => mesh.name).sort(),
-      vehicleHeadlightCapEdgeDiagnostics: [...this.outlineMeshes]
-        .filter((mesh) => Boolean(mesh.metadata?.headlightCap))
-        .map((mesh) => ({
-          name: mesh.name,
-          edgeCount: Math.floor((mesh.edgesRenderer?.linesIndices?.length ?? 0) / 6),
-          creaseThreshold: mesh.metadata?.headlightCap ? 0.985 : 0.92,
-          enabled: Boolean(mesh.edgesRenderer?.isEnabled)
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-      vehicleInnerOutlineLayerReady: Boolean(this.vehicleInnerOutlineLayer),
-      vehicleInnerOutlineMeshCount: this.outlineInnerSelectionMeshes.length,
-      vehicleInnerOutlineMeshNames: this.outlineInnerSelectionMeshes.map((mesh) => mesh.name).sort(),
-      vehicleInnerOutlineWidth: this.vehicleInnerOutlineLayer?.outlineThickness ?? 0,
-      vehicleInnerOutlineOcclusionEnabled: Boolean(this.vehicleInnerOutlineLayer?.useDepthOcclusion),
-      vehicleInnerOutlineOcclusionThreshold: Number(this.vehicleInnerOutlineLayer?.occlusionThreshold ?? 0),
-      vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
-      vehicleOutlineColor: this.vehicleOutlineLayer?.outlineColor
-        ? [this.vehicleOutlineLayer.outlineColor.r, this.vehicleOutlineLayer.outlineColor.g, this.vehicleOutlineLayer.outlineColor.b]
-        : [...this.outlineMeshes].find((mesh) => mesh.outlineColor)?.outlineColor
-          ? [
-              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.r,
-              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.g,
-              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.b
-            ]
-          : null,
-      vehicleOutlineEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).length,
-      vehicleOutlineEdgeMeshNames: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).map((mesh) => mesh.name).sort(),
-      vehicleOutlineEdgeWidth: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesWidth ?? 0,
-      vehicleOutlineEdgeColor: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesColor
-        ? [
-            [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer).edgesRenderer.edgesColor.r,
-            [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer).edgesRenderer.edgesColor.g,
-            [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer).edgesRenderer.edgesColor.b
-          ]
+      vehicleOutlineMethod: "screen-space-normal-depth",
+      vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
+      vehicleOutlineRenderTargetReady: Boolean(this.vehicleInkRenderTarget?.isReady?.()),
+      vehicleOutlinePostProcessCreated: Boolean(this.vehicleInkPostProcess),
+      vehicleOutlinePostProcessReady: Boolean(
+        this.vehicleInkPostProcess?.getEffect?.()?.isReady?.()
+      ),
+      vehicleOutlinePostProcessAttached: Boolean(this.vehicleInkPostProcessAttached),
+      vehicleOutlineMeshCount: this.vehicleInkMeshes.length,
+      vehicleOutlineMeshNames: this.vehicleInkMeshes.map((mesh) => mesh.name).sort(),
+      vehicleOutlineRenderListCount: this.vehicleInkRenderTarget?.renderList?.length ?? 0,
+      vehicleOutlineRenderTargetSize: this.vehicleInkRenderTarget?.getRenderSize?.()
+        ? {
+            width: this.vehicleInkRenderTarget.getRenderSize().width,
+            height: this.vehicleInkRenderTarget.getRenderSize().height
+          }
         : null,
-      vehicleOutlineRenderPassMeshCount: this.vehicleOutlineLayer
-        ? (this.outlinesEnabled ? this.outlineMeshes.size : 0)
-        : [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
-      vehicleOutlineNonBlackEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => {
-        const color = mesh.edgesRenderer?.edgesColor;
-        return color && (color.r > 0.01 || color.g > 0.01 || color.b > 0.01 || color.a < 0.99);
-      }).length,
+      vehicleOutlineRenderPassMeshCount: this.outlinesEnabled ? this.vehicleInkMeshes.length : 0,
+      vehicleOutlineRenderPassCount: this.vehicleInkRenderPassCount,
+      vehicleOutlineMaterialsRestored: this.vehicleInkMaterialsRestored
+        && this.vehicleInkOriginalMaterials.size === 0,
+      vehicleOutlinePendingMaterialRestoreCount: this.vehicleInkOriginalMaterials.size,
+      vehicleOutlineMaterialRestoreCount: this.vehicleInkRestoreCount,
+      vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes]
+        .filter((mesh) => Boolean(mesh.renderOutline)).length,
+      vehicleOutlineEdgeRendererMeshCount: [...this.outlineMeshes]
+        .filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).length,
       glassMeshCount: this.vehicle?.bodyRoot?.getChildMeshes?.().filter((mesh) => mesh.name === "countach-glass").length ?? 0,
       frontTurnSignalCount: this.vehicle?.frontSignalMeshes?.size ?? 0,
       rearTurnSignalCount: this.vehicle?.rearSignalMeshes?.size ?? 0,
