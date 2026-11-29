@@ -159,6 +159,7 @@ const oversteerStability=calculateStabilityControl({
 assert.equal(oversteerStability.enabled,true);
 assert.equal(oversteerStability.active,true);
 assert.ok(oversteerStability.brakeForce>0&&oversteerStability.brakeForce<=1800);
+assert.ok(oversteerStability.yawTorque>0,"A negative yaw-rate error must produce a positive correcting yaw moment.");
 assert.equal(oversteerStability.brakeSide,1,
   "Excess negative yaw error must brake the right side to create a correcting yaw moment.");
 const handbrakeStability=calculateStabilityControl({
@@ -166,6 +167,7 @@ const handbrakeStability=calculateStabilityControl({
   lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:true
 });
 assert.equal(handbrakeStability.enabled,false);
+assert.equal(handbrakeStability.yawTorque,0,"Handbrake must disable the active yaw stabilizer too.");
 assert.equal(handbrakeStability.brakeForce,0,
   "Holding the handbrake must disable ESC so the rear axle can intentionally rotate.");
 
