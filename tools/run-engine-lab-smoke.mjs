@@ -530,14 +530,16 @@ try {
       ||handlingSamples.handbrake.tractionControlActive!==false){
     throw new Error("Handbrake must release ESC/TCS intervention to permit an intentional rear slide: "+JSON.stringify(handlingSamples.handbrake));
   }
-  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+2.5){
+  if(Math.abs(handlingSamples.handbrake.rearSlipDegrees)<Math.abs(handlingSamples.corner.rearSlipDegrees)+2.5){
     throw new Error("Handbrake did not create a clearly larger slip angle than normal steering: "+JSON.stringify({
-      normalCorner:handlingSamples.corner,handbrake:handlingSamples.handbrake
+      normalRearSlipDegrees:handlingSamples.corner.rearSlipDegrees,handbrakeRearSlipDegrees:handlingSamples.handbrake.rearSlipDegrees,normalCorner:handlingSamples.corner,handbrake:handlingSamples.handbrake
     }));
   }
   console.log("DRIFT GUARD / HANDBRAKE SPLIT PASS",JSON.stringify({
     normalSlipDegrees:handlingSamples.corner.slipDegrees,
     handbrakeSlipDegrees:handlingSamples.handbrake.slipDegrees,
+    normalRearSlipDegrees:handlingSamples.corner.rearSlipDegrees,
+    handbrakeRearSlipDegrees:handlingSamples.handbrake.rearSlipDegrees,
     normalStabilityActive:handlingSamples.corner.stabilityActive,
     handbrakeStabilityEnabled:handlingSamples.handbrake.stabilityEnabled,
     handbrakeTractionControlActive:handlingSamples.handbrake.tractionControlActive
