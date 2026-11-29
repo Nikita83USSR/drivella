@@ -190,7 +190,7 @@ try {
         && effects?.headlampGlowMeshCount === 2
         && effects?.headlampGlowActiveCount === 2
         && effects?.vehicleOutlineMeshCount >= 20
-        && effects?.vehicleOutlineWidth >= 0.018
+        && effects?.vehicleOutlineWidth >= 0.06
         && effects?.lampFlareTextureReady === true
         && effects?.headlampFlareTextureReady === true
         && effects?.lampDiffractionPostProcessReady === true
@@ -323,7 +323,7 @@ try {
       || illuminatedHeadlights.headlampGlowMeshCount !== 2
       || illuminatedHeadlights.headlampGlowActiveCount !== 2
       || illuminatedHeadlights.vehicleOutlineMeshCount < 20
-      || illuminatedHeadlights.vehicleOutlineWidth < 0.018
+      || illuminatedHeadlights.vehicleOutlineWidth < 0.06
       || !illuminatedHeadlights.lampFlareTextureReady
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
