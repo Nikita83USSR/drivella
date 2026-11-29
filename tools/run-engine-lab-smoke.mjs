@@ -189,18 +189,23 @@ try {
         && effects?.glassMeshCount === 1
         && effects?.headlampGlowMeshCount === 2
         && effects?.headlampGlowActiveCount === 2
-        && effects?.vehicleOutlineMeshCount >= 20
+        && effects?.vehicleOutlineMeshCount >= 12
         && effects?.vehicleOutlineGroupCount === 5
         && effects?.vehicleOutlineLayerReady === true
         && effects?.vehicleOutlineWidth >= 2.2
         && effects?.vehicleOutlineWidth <= 2.8
         && effects?.vehicleOutlineOcclusionStrength >= 1
+        && effects?.vehicleOutlineOcclusionEnabled === true
+        && effects?.vehicleOutlineOcclusionThreshold <= 0.00002
+        && effects?.vehicleOutlineMeshNames?.every((name) => !name.startsWith("countach-popup-") && !name.startsWith("countach-frontDetail_") && name !== "countach-frontLowerPaint" && !name.startsWith("countach-bodyTailSignal") && !name.endsWith("_front_rims") && !name.endsWith("_rear_rims") && !name.endsWith("_front_extra_NoMaterial"))
         && effects?.vehicleInnerOutlineLayerReady === true
         && effects?.vehicleInnerOutlineMeshCount === 6
         && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => effects?.vehicleInnerOutlineMeshNames?.includes(name))
         && effects?.vehicleInnerOutlineMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
         && effects?.vehicleInnerOutlineWidth >= 0.9
         && effects?.vehicleInnerOutlineWidth <= 1.3
+        && effects?.vehicleInnerOutlineOcclusionEnabled === true
+        && effects?.vehicleInnerOutlineOcclusionThreshold <= 0.00002
         && effects?.lampFlareTextureReady === true
         && effects?.headlampFlareTextureReady === true
         && effects?.lampDiffractionPostProcessReady === true
@@ -217,11 +222,11 @@ try {
         && effects?.lampFlareTargetCount === 10
         && effects?.tailLampMeshCount === 1
         && effects?.roadSampleCount > 100
-        && effects?.vehicleOutlineEdgeMeshCount === 4
-        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal"].every((name) => effects?.vehicleOutlineEdgeMeshNames?.includes(name))
+        && effects?.vehicleOutlineEdgeMeshCount === 5
+        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-glass"].every((name) => effects?.vehicleOutlineEdgeMeshNames?.includes(name))
         && effects?.vehicleOutlineEdgeMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
         && effects?.vehicleOutlineLegacyRenderPassMeshCount === 0
-        && effects?.vehicleOutlineRenderPassMeshCount >= 20
+        && effects?.vehicleOutlineRenderPassMeshCount >= 12
         && effects?.vehicleOutlineColor?.every((channel) => channel <= 0.01) === true
         && effects?.glassDiffuseColor?.every((channel) => channel <= 0.04)
         && (effects?.tailLampEmissive?.[0] ?? 0) > 0.3;
@@ -335,18 +340,23 @@ try {
       || illuminatedHeadlights.glassMeshCount !== 1
       || illuminatedHeadlights.headlampGlowMeshCount !== 2
       || illuminatedHeadlights.headlampGlowActiveCount !== 2
-      || illuminatedHeadlights.vehicleOutlineMeshCount < 20
+      || illuminatedHeadlights.vehicleOutlineMeshCount < 12
       || illuminatedHeadlights.vehicleOutlineGroupCount !== 5
       || illuminatedHeadlights.vehicleOutlineLayerReady !== true
       || illuminatedHeadlights.vehicleOutlineWidth < 2.2
       || illuminatedHeadlights.vehicleOutlineWidth > 2.8
       || illuminatedHeadlights.vehicleOutlineOcclusionStrength < 1
+       || illuminatedHeadlights.vehicleOutlineOcclusionEnabled !== true
+       || illuminatedHeadlights.vehicleOutlineOcclusionThreshold > 0.00002
+       || illuminatedHeadlights.vehicleOutlineMeshNames?.some((name) => name.startsWith("countach-popup-") || name.startsWith("countach-frontDetail_") || name === "countach-frontLowerPaint" || name.startsWith("countach-bodyTailSignal") || name.endsWith("_front_rims") || name.endsWith("_rear_rims") || name.endsWith("_front_extra_NoMaterial"))
       || illuminatedHeadlights.vehicleInnerOutlineLayerReady !== true
       || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 6
       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => illuminatedHeadlights.vehicleInnerOutlineMeshNames?.includes(name))
       || illuminatedHeadlights.vehicleInnerOutlineMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
       || illuminatedHeadlights.vehicleInnerOutlineWidth < 0.9
       || illuminatedHeadlights.vehicleInnerOutlineWidth > 1.3
+       || illuminatedHeadlights.vehicleInnerOutlineOcclusionEnabled !== true
+       || illuminatedHeadlights.vehicleInnerOutlineOcclusionThreshold > 0.00002
       || !illuminatedHeadlights.lampFlareTextureReady
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
@@ -355,11 +365,11 @@ try {
        || illuminatedHeadlights.lampFlareTargetCount !== 10
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
-       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 4
-       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal"].every((name) => illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.includes(name))
+       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 5
+       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-glass"].every((name) => illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.includes(name))
        || illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
        || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
-      || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 20
+      || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 12
        || !illuminatedHeadlights.vehicleOutlineColor?.every((channel) => channel <= 0.01)
       || !illuminatedHeadlights.headlightRoadPluginGlslCompatible
       || !illuminatedHeadlights.headlightRoadPluginWgslCompatible
