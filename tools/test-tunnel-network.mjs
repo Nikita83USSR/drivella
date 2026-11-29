@@ -18,7 +18,7 @@ assert.equal(TUNNEL_PORTAL_MIN_COVER, TUNNEL_MIN_ROOF_COVER,
   "Tunnel portals must not begin until the complete roof height fits.");
 assert.ok(TUNNEL_PORTAL_MIN_COVER >= TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN,
   "The portal terrain cover must fit the full tunnel arch and roof margin.");
-assert.ok(TUNNEL_PORTAL_RADIUS >= 14.4,
+assert.ok(TUNNEL_PORTAL_RADIUS >= 15.2,
   "The opaque portal surround must reach the edge of the terrain render cut so the entrance has no open side band.");
 
 for (const tunnel of tunnels) {
