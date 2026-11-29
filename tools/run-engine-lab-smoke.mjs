@@ -193,6 +193,10 @@ try {
         && effects?.vehicleOutlineWidth >= 0.075
         && effects?.lampFlareTextureReady === true
         && effects?.headlampFlareTextureReady === true
+        && effects?.lampDiffractionPostProcessReady === true
+        && effects?.lampDiffractionShaderReady === true
+        && effects?.lampDiffractionSourceTargetCount === 10
+        && effects?.lampDiffractionSourceCount >= 4
         && effects?.lampFlareSpriteCount === 10
         && effects?.lampFlareAnchoringMaxError < 0.001
         && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001 && anchor.renderOnTop) === true
