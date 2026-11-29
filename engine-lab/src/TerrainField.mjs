@@ -86,7 +86,9 @@ const TUNNEL_CORRIDOR_CELL_SIZE = 32;
 // Tunnel-only terrain cuts are wider than the road so the 4 m terrain mesh
 // cannot interpolate a steep mountain edge back into the vehicle envelope.
 const TUNNEL_CORRIDOR_RADIUS = 22;
-const TUNNEL_CUT_CORE_RADIUS = 13.2;
+// The terrain render mesh remains intact as the mountain roof. Only the
+// separate Havok terrain collider omits cells inside this bore safety radius.
+export const TUNNEL_COLLISION_CLEAR_RADIUS = 18.5;
 let tunnelCorridorBuckets = new Map();
 let tunnelCorridorCount = 0;
 
@@ -144,6 +146,15 @@ export function isInsideTunnelCorridor(x, z, radius = TUNNEL_CORRIDOR_RADIUS) {
     if (Math.hypot(x - nearestX, z - nearestZ) <= radius) return true;
   }
   return false;
+}
+
+// True means this terrain grid cell may contribute to the static Havok mesh.
+// Tunnel lining and asphalt provide the interior collision surfaces instead.
+export function terrainCollisionIncludesCellAt(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    throw new TypeError("Terrain collision query expects finite world coordinates.");
+  }
+  return !isInsideTunnelCorridor(x, z, TUNNEL_COLLISION_CLEAR_RADIUS);
 }
 
 function getRoadElevationProfile() {
@@ -268,20 +279,19 @@ export function terrainHeight(x, z) {
   }
 
   const rawHeight = rawTerrainHeight(x, z);
-  const nearest = nearestMainRouteSegment(x, z);
-  if (!nearest) return rawHeight;
 
-  // Tunnel cuts use their own wider, extended corridor. This keeps the
-  // mountain shoulder outside the vehicle envelope even between 4 m terrain
-  // mesh vertices, and carries the excavation beyond both visible portals.
-  const inTunnelCorridor = isInsideTunnelCorridor(x, z);
-  const coreRadius = inTunnelCorridor ? TUNNEL_CUT_CORE_RADIUS : ROAD_PROFILE_CORE_RADIUS;
-  const blendRadius = inTunnelCorridor ? TUNNEL_CORRIDOR_RADIUS : ROAD_PROFILE_BLEND_RADIUS;
-  if (nearest.distance >= blendRadius) return rawHeight;
+  // A tunnel is a bore through the mountain, not an open cut. Keep the
+  // natural upper terrain surface continuous so it forms the mountain roof.
+  // The collision mesh gets a matching hole in this corridor; the tunnel's
+  // own arch lining and road mesh provide the interior visual/physics surfaces.
+  if (isInsideTunnelCorridor(x, z)) return rawHeight;
+
+  const nearest = nearestMainRouteSegment(x, z);
+  if (!nearest || nearest.distance >= ROAD_PROFILE_BLEND_RADIUS) return rawHeight;
 
   // River/lake channels remain excluded because raised decks must stay above
   // the water surface rather than being buried in an earth embankment.
-  const water = getNearestWaterFeature(x, z, blendRadius + 0.2);
+  const water = getNearestWaterFeature(x, z, ROAD_PROFILE_BLEND_RADIUS + 0.2);
   if (water) {
     const crossingReach = water.kind === "river"
       ? 6.2 + water.halfWidth + 2.4
@@ -290,8 +300,9 @@ export function terrainHeight(x, z) {
   }
 
   const routeHeight = roadProfileHeightAtNearest(nearest);
-  if (nearest.distance <= coreRadius) return routeHeight;
-  const blendT = (nearest.distance - coreRadius) / (blendRadius - coreRadius);
+  if (nearest.distance <= ROAD_PROFILE_CORE_RADIUS) return routeHeight;
+  const blendT = (nearest.distance - ROAD_PROFILE_CORE_RADIUS)
+    / (ROAD_PROFILE_BLEND_RADIUS - ROAD_PROFILE_CORE_RADIUS);
   const smoothBlend = blendT * blendT * (3 - 2 * blendT);
   const weight = 1 - smoothBlend;
   return rawHeight + (routeHeight - rawHeight) * weight;
