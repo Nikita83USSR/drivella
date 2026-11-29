@@ -2,6 +2,7 @@ import {
   Color3,
   Color4,
   DefaultRenderingPipeline,
+  Effect,
   Engine,
   MaterialPluginBase,
   ShaderLanguage,
@@ -11,6 +12,7 @@ import {
   Mesh,
   MeshBuilder,
   PointLight,
+  PostProcess,
   Scene,
   ShadowGenerator,
   SSAORenderingPipeline,
@@ -316,6 +318,10 @@ export class LegacyVisualEffects {
     this.headlampFlareTexture = null;
     this.lampFlareMaterials = new Map();
     this.lampFlareObjects = [];
+    this.lampDiffractionPostProcess = null;
+    this.lampDiffractionShaderName = "drivellaLampDiffraction";
+    this.lampDiffractionSourceCount = 0;
+    this.lampDiffractionSourceTargetCount = 10;
     this.lampFlareSourceCount = 0;
     this.lampFlareTargetCount = 0;
     this.lampFlareSourceCounts = { headlamps: 0, fogLamps: 0, frontSignals: 0, rearSignals: 0, tailLamps: 0 };
@@ -371,6 +377,7 @@ export class LegacyVisualEffects {
     this.createSunRays();
     this.createLensFlares();
     this.createLampFlareAssets();
+    this.createLampDiffractionPostProcess();
     this.createTrackLights();
     this.scene.onNewMeshAddedObservable.add((mesh) => this.registerShadowReceiver(mesh));
     this.scene.onMeshRemovedObservable.add((mesh) => {
@@ -668,6 +675,154 @@ export class LegacyVisualEffects {
     }
   }
 
+  createLampDiffractionPostProcess() {
+    try {
+      // Restore the original screen-space diffraction pass. It samples the
+      // finished scene and draws the optical cross over it, while every source
+      // position still comes from its real lamp mesh in world space.
+      const sourceNames = [
+        "headlampLeft", "headlampRight",
+        "fogLampLeft", "fogLampRight",
+        "frontSignalLeft", "frontSignalRight",
+        "rearSignalLeft", "rearSignalRight",
+        "tailLampLeft", "tailLampRight"
+      ];
+      const colorNames = sourceNames.map((name) => name + "Tint");
+      Effect.ShadersStore[this.lampDiffractionShaderName + "PixelShader"] = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform float screenAspect;
+uniform float opticsEnabled;
+${sourceNames.map((name) => "uniform vec4 " + name + ";").join("\n")}
+${colorNames.map((name) => "uniform vec3 " + name + ";").join("\n")}
+
+float rayProfile(vec2 p, vec2 direction, float lengthFactor, float widthFactor) {
+  vec2 perpendicular = vec2(-direction.y, direction.x);
+  float along = abs(dot(p, direction) / max(lengthFactor, 0.001));
+  float across = abs(dot(p, perpendicular));
+  float rayLength = 1.0 - smoothstep(0.48, 1.0, along);
+  float rayWidth = 1.0 - smoothstep(widthFactor * 0.42, widthFactor * 1.35, across);
+  return rayLength * rayWidth;
+}
+
+vec3 lampDiffraction(vec2 uv, vec4 source, vec3 tint) {
+  if (source.w <= 0.001) return vec3(0.0);
+  vec2 p = vec2((uv.x - source.x) * screenAspect, uv.y - source.y) / max(source.z, 0.0001);
+  float d = length(p);
+  float core = 0.38 * exp(-d * d * 22.0);
+  float inner = 0.13 * exp(-d * d * 5.2);
+  float aura = 0.105 * exp(-d * d * 1.22);
+  // Original BUILD 183 eight-point star: long horizontal/vertical rays,
+  // four short diagonal rays, a bright core and a soft radial aura.
+  float rays = rayProfile(p, vec2(1.0, 0.0), 2.25, 0.095) * 0.22
+             + rayProfile(p, vec2(0.0, 1.0), 1.28, 0.078) * 0.19
+             + rayProfile(p, vec2(0.7071068, 0.7071068), 0.92, 0.070) * 0.115
+             + rayProfile(p, vec2(-0.7071068, 0.7071068), 0.92, 0.070) * 0.115;
+  return tint * (core + inner + aura + rays) * source.w;
+}
+
+void main(void) {
+  vec4 sceneColor = texture2D(textureSampler, vUV);
+  if (opticsEnabled < 0.5) {
+    gl_FragColor = sceneColor;
+    return;
+  }
+  vec3 flare =
+      lampDiffraction(vUV, headlampLeft, headlampLeftTint)
+    + lampDiffraction(vUV, headlampRight, headlampRightTint)
+    + lampDiffraction(vUV, fogLampLeft, fogLampLeftTint)
+    + lampDiffraction(vUV, fogLampRight, fogLampRightTint)
+    + lampDiffraction(vUV, frontSignalLeft, frontSignalLeftTint)
+    + lampDiffraction(vUV, frontSignalRight, frontSignalRightTint)
+    + lampDiffraction(vUV, rearSignalLeft, rearSignalLeftTint)
+    + lampDiffraction(vUV, rearSignalRight, rearSignalRightTint)
+    + lampDiffraction(vUV, tailLampLeft, tailLampLeftTint)
+    + lampDiffraction(vUV, tailLampRight, tailLampRightTint);
+  gl_FragColor = vec4(sceneColor.rgb + flare, sceneColor.a);
+}`;
+
+      this.lampDiffractionPostProcess = new PostProcess(
+        "drivella-screen-space-lamp-diffraction",
+        this.lampDiffractionShaderName,
+        [...sourceNames, ...colorNames, "screenAspect", "opticsEnabled"],
+        [],
+        1.0,
+        this.camera,
+        Texture.BILINEAR_SAMPLINGMODE,
+        this.engine,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        undefined,
+        ShaderLanguage.GLSL
+      );
+      this.lampDiffractionPostProcess.onApply = (effect) => {
+        const width = Math.max(1, this.engine.getRenderWidth(true));
+        const height = Math.max(1, this.engine.getRenderHeight(true));
+        effect.setFloat("screenAspect", width / height);
+        effect.setFloat("opticsEnabled", this.lensFlaresEnabled ? 1 : 0);
+
+        const transform = this.camera.getTransformationMatrix();
+        const sourceByName = new Map(this.lampFlareObjects.map((item) => [item.name, item]));
+        const uniforms = [
+          ["headlampLeft", "headlamp-left"],
+          ["headlampRight", "headlamp-right"],
+          ["fogLampLeft", "fog-left"],
+          ["fogLampRight", "fog-right"],
+          ["frontSignalLeft", "front-signal-left"],
+          ["frontSignalRight", "front-signal-right"],
+          ["rearSignalLeft", "rear-signal-left"],
+          ["rearSignalRight", "rear-signal-right"],
+          ["tailLampLeft", "tail-left"],
+          ["tailLampRight", "tail-right"]
+        ];
+
+        let activeCount = 0;
+        for (const [uniformName, sourceName] of uniforms) {
+          const item = sourceByName.get(sourceName);
+          const world = item?.worldPosition;
+          const strength = this.lensFlaresEnabled ? Number(item?.intensity ?? 0) : 0;
+          const tint = item?.flareColor ?? [1, 1, 1];
+          if (!item || !world || strength <= 0.001) {
+            effect.setFloat4(uniformName, 0, 0, 0.03, 0);
+            effect.setFloat3(uniformName + "Tint", tint[0], tint[1], tint[2]);
+            continue;
+          }
+
+          const worldPosition = new Vector3(world[0], world[1], world[2]);
+          const projected = Vector3.TransformCoordinates(worldPosition, transform);
+          if (
+            projected.z <= 0 || projected.z >= 1 ||
+            Math.abs(projected.x) > 1.08 || Math.abs(projected.y) > 1.08
+          ) {
+            effect.setFloat4(uniformName, 0, 0, 0.03, 0);
+            effect.setFloat3(uniformName + "Tint", tint[0], tint[1], tint[2]);
+            continue;
+          }
+
+          const radiusPixels = clamp(Number(item.renderRadiusPixels ?? item.radiusPixels ?? 18), 8, 48);
+          effect.setFloat4(
+            uniformName,
+            projected.x * 0.5 + 0.5,
+            0.5 - projected.y * 0.5,
+            radiusPixels / height,
+            strength
+          );
+          effect.setFloat3(uniformName + "Tint", tint[0], tint[1], tint[2]);
+          activeCount += 1;
+        }
+        this.lampDiffractionSourceCount = activeCount;
+      };
+    } catch (error) {
+      this.recordError("screen-space lamp diffraction", error);
+      this.lampDiffractionPostProcess = null;
+    }
+  }
+
   addLampFlare(name, sourceParent, localCenter, localNormal, kind, radiusPixels) {
     const isHeadlamp = name.startsWith("headlamp-");
     if (
@@ -926,8 +1081,8 @@ export class LegacyVisualEffects {
       item.flareMaterial.emissiveColor.copyFrom(Color3.Black());
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
 
-      item.plane.isVisible = intensity > 0.035;
-      item.plane.visibility = 1;
+      item.plane.isVisible = false;
+      item.plane.visibility = 0;
 
       // The old shader uses one radius for the aura and eight-point cross.
       // Keep the same world-space lens anchor but size the billboard to the
@@ -964,7 +1119,7 @@ export class LegacyVisualEffects {
         sourceResolved: Boolean(item.sourceResolved),
         position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
         error: Number((item.anchorError ?? Infinity).toFixed(6)),
-        visible: Boolean(item.plane.isVisible),
+        visible: Number(item.intensity ?? 0) > 0.035,
         radiusPixels: item.radiusPixels,
         intensity: Number((item.intensity ?? 0).toFixed(3)),
         color: item.flareColor.map((value) => Number(value.toFixed(3))),
@@ -972,7 +1127,7 @@ export class LegacyVisualEffects {
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
           && item.flareMaterial?.emissiveTexture === null,
-        renderOnTop: item.flareMaterial?.depthFunction === Engine.ALWAYS
+        renderOnTop: Boolean(this.lampDiffractionPostProcess)
       };
     });
   }
@@ -1456,6 +1611,10 @@ export class LegacyVisualEffects {
       headlampGlowColors: this.headlampGlowMeshes.map((mesh) => mesh.metadata?.neonGlowColor ?? null),
       lampFlareSpriteCount: this.lampFlareObjects.length,
       lampFlareSourceCount: this.lampFlareSourceCount,
+      lampDiffractionPostProcessReady: Boolean(this.lampDiffractionPostProcess),
+      lampDiffractionShaderReady: Boolean(this.lampDiffractionPostProcess?.getEffect?.()?.isReady?.()),
+      lampDiffractionSourceCount: this.lampDiffractionSourceCount,
+      lampDiffractionSourceTargetCount: this.lampDiffractionSourceTargetCount,
       lampFlareTargetCount: this.lampFlareTargetCount,
       lampFlareSourceCounts: { ...this.lampFlareSourceCounts },
       lampFlareAnchors,
