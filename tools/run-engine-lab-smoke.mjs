@@ -192,8 +192,13 @@ try {
         && effects?.vehicleOutlineMeshCount >= 20
         && effects?.vehicleOutlineGroupCount === 5
         && effects?.vehicleOutlineLayerReady === true
-        && effects?.vehicleOutlineWidth >= 4.5
+        && effects?.vehicleOutlineWidth >= 2.2
+        && effects?.vehicleOutlineWidth <= 2.8
         && effects?.vehicleOutlineOcclusionStrength >= 1
+        && effects?.vehicleInnerOutlineLayerReady === true
+        && effects?.vehicleInnerOutlineMeshCount === 7
+        && effects?.vehicleInnerOutlineWidth >= 0.9
+        && effects?.vehicleInnerOutlineWidth <= 1.3
         && effects?.lampFlareTextureReady === true
         && effects?.headlampFlareTextureReady === true
         && effects?.lampDiffractionPostProcessReady === true
@@ -329,8 +334,13 @@ try {
       || illuminatedHeadlights.vehicleOutlineMeshCount < 20
       || illuminatedHeadlights.vehicleOutlineGroupCount !== 5
       || illuminatedHeadlights.vehicleOutlineLayerReady !== true
-      || illuminatedHeadlights.vehicleOutlineWidth < 4.5
+      || illuminatedHeadlights.vehicleOutlineWidth < 2.2
+      || illuminatedHeadlights.vehicleOutlineWidth > 2.8
       || illuminatedHeadlights.vehicleOutlineOcclusionStrength < 1
+      || illuminatedHeadlights.vehicleInnerOutlineLayerReady !== true
+      || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 7
+      || illuminatedHeadlights.vehicleInnerOutlineWidth < 0.9
+      || illuminatedHeadlights.vehicleInnerOutlineWidth > 1.3
       || !illuminatedHeadlights.lampFlareTextureReady
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
