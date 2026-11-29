@@ -1589,6 +1589,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (!vehicle) return;
     this.syncHeadlampTransforms();
     this.syncHeadlightOutput();
+    // Keep every screen-space diffraction source in the same frame as the
+    // animated vehicle. The post-process reads these world positions later
+    // in the render, so this update must run for every vehicle frame.
+    this.updateLampFlares(vehicle);
 
     // Match the stable renderer: running lamps are red and the brake state
     // increases red output without washing the lens toward white.
