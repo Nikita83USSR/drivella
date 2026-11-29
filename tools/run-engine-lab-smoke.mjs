@@ -196,7 +196,9 @@ try {
         && effects?.vehicleOutlineWidth <= 2.8
         && effects?.vehicleOutlineOcclusionStrength >= 1
         && effects?.vehicleInnerOutlineLayerReady === true
-        && effects?.vehicleInnerOutlineMeshCount === 7
+        && effects?.vehicleInnerOutlineMeshCount === 6
+        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => effects?.vehicleInnerOutlineMeshNames?.includes(name))
+        && effects?.vehicleInnerOutlineMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
         && effects?.vehicleInnerOutlineWidth >= 0.9
         && effects?.vehicleInnerOutlineWidth <= 1.3
         && effects?.lampFlareTextureReady === true
@@ -215,7 +217,9 @@ try {
         && effects?.lampFlareTargetCount === 10
         && effects?.tailLampMeshCount === 1
         && effects?.roadSampleCount > 100
-        && effects?.vehicleOutlineEdgeMeshCount === 0
+        && effects?.vehicleOutlineEdgeMeshCount === 4
+        && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal"].every((name) => effects?.vehicleOutlineEdgeMeshNames?.includes(name))
+        && effects?.vehicleOutlineEdgeMeshNames?.every((name) => !name.startsWith("countach-frontDetail_"))
         && effects?.vehicleOutlineLegacyRenderPassMeshCount === 0
         && effects?.vehicleOutlineRenderPassMeshCount >= 20
         && effects?.vehicleOutlineColor?.every((channel) => channel <= 0.01) === true
@@ -338,7 +342,9 @@ try {
       || illuminatedHeadlights.vehicleOutlineWidth > 2.8
       || illuminatedHeadlights.vehicleOutlineOcclusionStrength < 1
       || illuminatedHeadlights.vehicleInnerOutlineLayerReady !== true
-      || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 7
+      || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 6
+      || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => illuminatedHeadlights.vehicleInnerOutlineMeshNames?.includes(name))
+      || illuminatedHeadlights.vehicleInnerOutlineMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
       || illuminatedHeadlights.vehicleInnerOutlineWidth < 0.9
       || illuminatedHeadlights.vehicleInnerOutlineWidth > 1.3
       || !illuminatedHeadlights.lampFlareTextureReady
@@ -349,7 +355,9 @@ try {
        || illuminatedHeadlights.lampFlareTargetCount !== 10
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
-       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 0
+       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 4
+       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal"].every((name) => illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.includes(name))
+       || illuminatedHeadlights.vehicleOutlineEdgeMeshNames?.some((name) => name.startsWith("countach-frontDetail_"))
        || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
       || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 20
        || !illuminatedHeadlights.vehicleOutlineColor?.every((channel) => channel <= 0.01)
