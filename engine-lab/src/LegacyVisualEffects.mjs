@@ -17,6 +17,8 @@ import {
   PostProcess,
   Scene,
   ShadowGenerator,
+  Sprite,
+  SpriteManager,
   SSAORenderingPipeline,
   SSRRenderingPipeline,
   SpotLight,
@@ -320,6 +322,7 @@ export class LegacyVisualEffects {
     this.headlampFlareTexture = null;
     this.lampFlareMaterials = new Map();
     this.lampFlareObjects = [];
+    this.lampFlareSpriteManager = null;
     this.lampDiffractionPostProcess = null;
     this.lampDiffractionShaderName = "drivellaLampDiffraction";
     this.lampDiffractionSourceCount = 0;
@@ -379,7 +382,9 @@ export class LegacyVisualEffects {
     this.createSunRays();
     this.createLensFlares();
     this.createLampFlareAssets();
-    this.createLampDiffractionPostProcess();
+    // Babylon's SpriteManager selects its native WGSL shader set when the
+    // active engine is WebGPU. The lamp diffraction is rendered by these
+    // camera-facing sprites, not a custom StandardMaterial or post-process.
     this.createTrackLights();
     this.scene.onNewMeshAddedObservable.add((mesh) => this.registerShadowReceiver(mesh));
     this.scene.onMeshRemovedObservable.add((mesh) => {
@@ -649,27 +654,24 @@ export class LegacyVisualEffects {
       // same legacy optical profile instead of a different blue-only shape.
       this.headlampFlareTexture = texture;
 
-      for (const [kind, tint] of [
-        ["white", new Color3(0.82, 0.93, 1.0)],
-        ["headlight", new Color3(0.078, 0.36, 1.0)],
-        ["amber", new Color3(1.0, 0.48, 0.10)],
-        ["red", new Color3(1.0, 0.045, 0.085)]
-      ]) {
-        const material = new StandardMaterial("drivella-lamp-flare-" + kind, this.scene);
-        material.disableLighting = true;
-        material.diffuseTexture = texture;
-        material.emissiveTexture = null;
-        material.useAlphaFromDiffuseTexture = true;
-        material.diffuseColor.copyFrom(tint);
-        material.emissiveColor.copyFrom(Color3.Black());
-        material.specularColor = Color3.Black();
-        material.backFaceCulling = false;
-        material.alpha = 1;
-        material.alphaMode = Engine.ALPHA_ADD;
-        material.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
-        material.disableDepthWrite = true;
-        this.lampFlareMaterials.set(kind, material);
-      }
+      // SpriteManager has first-party GLSL and WGSL pipelines. On WebGPU its
+      // SpriteRenderer asynchronously loads Babylon's native WGSL shaders,
+      // avoiding the unsupported/fragile StandardMaterial billboard path.
+      const spriteManager = new SpriteManager(
+        "drivella-lamp-diffraction-sprites",
+        "",
+        10,
+        size,
+        this.scene
+      );
+      spriteManager.texture = texture;
+      spriteManager.blendMode = Engine.ALPHA_ADD;
+      spriteManager.disableDepthWrite = true;
+      spriteManager.renderingGroupId = 2;
+      spriteManager.fogEnabled = false;
+      spriteManager.isPickable = false;
+      this.lampFlareSpriteManager = spriteManager;
+      this.lampDiffractionShaderLanguage = this.engine.isWebGPU ? "WGSL" : "GLSL";
     } catch (error) {
       this.recordError("vehicle lamp starburst assets", error);
       this.lampFlareTexture = null;
@@ -912,52 +914,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       !this.lampFlareMaterials.has(kind) ||
       (isHeadlamp && !this.headlampFlareTexture)
     ) return null;
-    const plane = MeshBuilder.CreatePlane("drivella-lamp-star-" + name, { size: 1 }, this.scene);
-    // Do not parent a billboard to a rotated lamp mesh: Babylon's billboard
-    // transform can shift the child origin. Track its source in world space.
-    plane.position.copyFrom(Vector3.Zero());
-    plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    // Do not clone a material that contains a DynamicTexture: Babylon's
-    // generic texture clone can lose the live canvas backing store. Build a
-    // per-lamp material and attach the original starburst texture directly.
-    const flareMaterial = new StandardMaterial("drivella-lamp-flare-" + name, this.scene);
-    flareMaterial.disableLighting = true;
-    const sourceTexture = this.lampFlareTexture;
-    // Use one emissive-texture pass only. The generated alpha map already
-    // contains the full eight-ray profile; tinting it through emissiveColor
-    // keeps saturated amber/red/blue hues without a second white copy.
-    // The diffuse sampler carries only the cutout alpha; black diffuse
-    // colour prevents a second RGB contribution. The emissive sampler draws
-    // the single tinted optical profile.
-    flareMaterial.diffuseTexture = sourceTexture;
-    flareMaterial.emissiveTexture = sourceTexture;
-    flareMaterial.useAlphaFromDiffuseTexture = true;
-    flareMaterial.diffuseColor.copyFrom(Color3.Black());
-    flareMaterial.specularColor = Color3.Black();
-    flareMaterial.backFaceCulling = false;
-    flareMaterial.alpha = 1;
-    flareMaterial.alphaMode = Engine.ALPHA_ADD;
-    flareMaterial.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
-    flareMaterial.disableDepthWrite = true;
-    // Optical diffraction is a screen-facing lens effect, not a lit surface.
-    // Draw it over the source body mesh so the hood/bezel cannot hide the
-    // cross while the anchor still follows the physical projector transform.
-    // Engine.ALWAYS is supported by both Babylon WebGL and WebGPU depth states.
-    flareMaterial.depthFunction = Engine.ALWAYS;
-    plane.material = flareMaterial;
-    if (this.glowLayer) this.glowLayer.addExcludedMesh(plane);
-    plane.renderingGroupId = 2;
-    plane.isPickable = false;
-    plane.alwaysSelectAsActiveMesh = true;
-    plane.receiveShadows = false;
-    plane.metadata = {
-      ...(plane.metadata ?? {}),
-      isFX: true,
-      noShadowCaster: true,
-      lampFlare: true,
-      lampFlareKind: kind,
-      lampFlareSource: name
-    };
+    if (!this.lampFlareSpriteManager) return null;
+    const sprite = new Sprite("drivella-lamp-star-" + name, this.lampFlareSpriteManager);
+    sprite.position.copyFrom(Vector3.Zero());
+    sprite.width = 1;
+    sprite.height = 1;
+    sprite.isVisible = false;
+    sprite.color.copyFromFloats(0, 0, 0, 0);
     // The source meshes already sit on their authored lens datums:
     // projector-core geometry carries a 0.013 normal offset (the old flare
     // point used 0.018), while bumper and rear lamp meshes include their own
@@ -967,7 +930,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const anchorPosition = localCenter.clone().addInPlace(localNormal.clone().scaleInPlace(anchorOffset));
     const sourceMaterial = name.startsWith("tail-") ? this.tailMaterial : (sourceParent.material ?? null);
     const item = {
-      name, plane, sourceParent, sourceMaterial, flareMaterial, anchorPosition,
+      name, sprite, sourceParent, sourceMaterial, anchorPosition,
       sourceCenterLocal: localCenter.clone(), kind, radiusPixels,
       intensity: 0, anchorError: Infinity, sourceResolved: false, flareColor: [1, 1, 1]
     };
@@ -1124,9 +1087,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
       item.sourceParent.computeWorldMatrix(true);
       const expectedAnchor = Vector3.TransformCoordinates(item.anchorPosition, item.sourceParent.getWorldMatrix());
-      item.plane.position.copyFrom(expectedAnchor);
-      item.plane.computeWorldMatrix(true);
-      const worldPosition = item.plane.getAbsolutePosition();
+      item.sprite.position.copyFrom(expectedAnchor);
+      const worldPosition = item.sprite.position;
       item.anchorError = Vector3.Distance(expectedAnchor, worldPosition);
       item.sourceResolved = !item.sourceParent.isDisposed?.();
       item.worldPosition = [worldPosition.x, worldPosition.y, worldPosition.z];
@@ -1172,15 +1134,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             sourceColor.b / colorPeak
           )
           : fallbackColor;
-      item.flareMaterial.diffuseColor.copyFrom(Color3.Black());
-      item.flareMaterial.emissiveColor.copyFrom(flareColor.scale(intensity));
       item.flareColor = [flareColor.r, flareColor.g, flareColor.b];
 
-      // Render the same eight-ray alpha map as a camera-facing 3D quad.
-      // Its centre is the real world-space lens anchor, so perspective and
-      // camera motion are handled by Babylon's normal scene projection.
-      item.plane.isVisible = intensity > 0.035;
-      item.plane.visibility = intensity > 0.035 ? 1 : 0;
+      // SpriteManager multiplies the white alpha-map pixels by Sprite.color.
+      // Scale RGB once by lamp power; alpha remains fully opaque so the
+      // texture's authored radial/ray alpha profile controls the silhouette.
+      item.sprite.color.copyFromFloats(
+        flareColor.r * intensity,
+        flareColor.g * intensity,
+        flareColor.b * intensity,
+        1
+      );
+      item.sprite.isVisible = intensity > 0.035;
 
       // The old shader uses one radius for the aura and eight-point cross.
       // Keep the same world-space lens anchor but size the billboard to the
@@ -1196,7 +1161,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       item.renderRadiusPixels = radius;
       const pixelDiameter = radius * 4.5;
       const worldDiameter = 2 * distance * Math.tan(fov * 0.5) * (pixelDiameter / height);
-      item.plane.scaling.set(worldDiameter, worldDiameter, 1);
+      item.sprite.width = worldDiameter;
+      item.sprite.height = worldDiameter;
       if (intensity > 0.035) {
         this.lampFlareSourceCount += 1;
         if (itemName.startsWith("headlamp-")) this.lampFlareSourceCounts.headlamps += 1;
@@ -1224,23 +1190,22 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         name: item.name,
         source: item.sourceParent?.name ?? "",
         sourceResolved: Boolean(item.sourceResolved),
-        position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
+        position: (item.worldPosition ?? item.sprite.position.asArray()).map((value) => Number(value.toFixed(5))),
         error: Number((item.anchorError ?? Infinity).toFixed(6)),
         sourceLensDistance: Number(sourceLensDistance.toFixed(5)),
         screenPosition: item.projectedScreenPosition ?? null,
-        billboardVisible: Boolean(item.plane?.isVisible && item.plane.visibility > 0.035),
-        billboardWorldSize: Number(item.plane?.scaling?.x?.toFixed?.(5) ?? 0),
+        billboardVisible: Boolean(item.sprite?.isVisible),
+        billboardWorldSize: Number(item.sprite?.width?.toFixed?.(5) ?? 0),
         visible: Number(item.intensity ?? 0) > 0.035,
         radiusPixels: item.radiusPixels,
         intensity: Number((item.intensity ?? 0).toFixed(3)),
         color: item.flareColor.map((value) => Number(value.toFixed(3))),
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
-          && item.flareMaterial?.diffuseTexture === expectedTexture
-          && item.flareMaterial?.emissiveTexture === expectedTexture,
-        renderOnTop: Boolean(item.plane?.renderingGroupId === 2)
-          && item.flareMaterial?.depthFunction === Engine.ALWAYS
-          && item.flareMaterial?.disableDepthWrite === true
+          && this.lampFlareSpriteManager?.texture === expectedTexture
+          && this.lampFlareSpriteManager?.sprites?.includes(item.sprite),
+        renderOnTop: Boolean(this.lampFlareSpriteManager?.renderingGroupId === 2)
+          && this.lampFlareSpriteManager?.disableDepthWrite === true
       };
     });
   }
@@ -1724,10 +1689,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowColors: this.headlampGlowMeshes.map((mesh) => mesh.metadata?.neonGlowColor ?? null),
       lampFlareSpriteCount: this.lampFlareObjects.length,
       lampFlareSourceCount: this.lampFlareSourceCount,
-      lampDiffractionPostProcessReady: Boolean(this.lampDiffractionPostProcess),
-      lampDiffractionShaderReady: Boolean(this.lampDiffractionPostProcess?.getEffect?.()?.isReady?.()),
-      lampDiffractionShaderLanguage: this.lampDiffractionShaderLanguage ?? "unavailable",
-      lampDiffractionSourceCount: this.lampDiffractionSourceCount,
+      lampDiffractionPostProcessReady: Boolean(this.lampFlareSpriteManager),
+      lampDiffractionShaderReady: Boolean(this.lampFlareSpriteManager?.isReady?.()),
+      lampDiffractionShaderLanguage: this.lampFlareSpriteManager?._spriteRenderer?._shaderLanguage === ShaderLanguage.WGSL
+        ? "WGSL"
+        : (this.lampFlareSpriteManager ? "GLSL" : "unavailable"),
+      lampDiffractionSourceCount: this.lampFlareSourceCount,
       lampDiffractionSourceTargetCount: this.lampDiffractionSourceTargetCount,
       lampFlareTargetCount: this.lampFlareTargetCount,
       lampFlareSourceCounts: { ...this.lampFlareSourceCounts },
