@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionTravel, calculatePitchStabilityTorque, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -111,6 +111,39 @@ const frontStaticCompression=calculateStaticSuspensionCompression(meta.wheelCent
 const rearStaticCompression=calculateStaticSuspensionCompression(meta.wheelCenters.rear[1],wheelRadius);
 assert.ok(frontStaticCompression>.075&&frontStaticCompression<.10,"Front static sag must preload the springs to support the 1,250 kg chassis.");
 assert.ok(rearStaticCompression>.065&&rearStaticCompression<.09,"Rear static sag must preload the springs to support the 1,250 kg chassis.");
+const staticSuspensionLoad=calculateSuspensionLoad(.06,0);
+assert.equal(staticSuspensionLoad.springCompressionForce,3120);
+assert.equal(staticSuspensionLoad.damperForce,0);
+assert.equal(staticSuspensionLoad.springForce,3120);
+const upwardSuspensionLoad=calculateSuspensionLoad(.06,.20);
+const downwardSuspensionLoad=calculateSuspensionLoad(.06,-.20);
+assert.ok(upwardSuspensionLoad.damperForce<0&&upwardSuspensionLoad.springForce<staticSuspensionLoad.springForce,
+  "The damper must oppose chassis motion toward extension.");
+assert.ok(downwardSuspensionLoad.damperForce>0&&downwardSuspensionLoad.springForce>staticSuspensionLoad.springForce,
+  "The damper must resist compression instead of amplifying it.");
+assert.equal(calculateSuspensionLoad(.06,1).springForce,0,
+  "A fast extension must not pull the tyre down through a negative spring load.");
+assert.ok(calculateSuspensionLoad(.06,0,.03).springForce<=26000,
+  "The progressive bump stop must respect the per-corner force ceiling.");
+assert.equal(calculateSuspensionTravel(.02),.12);
+assert.equal(calculateSuspensionTravel(.32),.32);
+assert.equal(calculateSuspensionTravel(.90),.55);
+assert.equal(calculateSuspensionTravel(Number.NaN),.55,
+  "A missing contact must place the wheel at full droop, never at an arbitrary body offset.");
+assert.ok(calculatePitchStabilityTorque(.10,0)<0&&calculatePitchStabilityTorque(-.10,0)>0,
+  "The pitch stabilizer must always oppose the current body pitch.");
+assert.equal(calculatePitchStabilityTorque(.05,2),-24000,
+  "Pitch damping torque must remain bounded under a large angular impulse.");
+const driveRampFirst=smoothDriveForce(0,8600,1/60);
+const driveRampSecond=smoothDriveForce(driveRampFirst,8600,1/60);
+const driveRampRelease=smoothDriveForce(driveRampSecond,0,1/60);
+assert.ok(driveRampFirst>0&&driveRampFirst<8600&&driveRampSecond>driveRampFirst&&driveRampRelease<driveRampSecond,
+  "RWD torque must ramp smoothly in both directions instead of stepping instantly.");
+console.log("HARD SUSPENSION / PITCH DAMPING PASS",JSON.stringify({
+  staticSuspensionLoad,upwardSuspensionLoad,downwardSuspensionLoad,
+  pitchTorque:calculatePitchStabilityTorque(.10,0),
+  driveRamp:[driveRampFirst,driveRampSecond,driveRampRelease]
+}));
 
 const right = calculateAckermannAngles(0.7, rig.wheelbase, rig.track);
 assert.ok(right.left > 0 && right.right > right.left, "Right-hand turn must steer right wheel tighter.");
