@@ -50,12 +50,23 @@ const browser = await chromium.launch({
 let externalRequests = [];
 let pageErrors = [];
 let browserConsoleErrors = [];
+const musicProbeResponses = new Map();
 try {
   await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
   page.on("request", (request) => {
     const requestUrl = new URL(request.url());
     if (requestUrl.origin !== "http://127.0.0.1:" + port) externalRequests.push(request.url());
+  });
+  page.on("response", (response) => {
+    try {
+      const url = new URL(response.url());
+      const match = url.pathname.match(/^\/assets\/music\/(\d+)\.mp3$/);
+      const number = Number(match?.[1]);
+      if (response.request().method() === "HEAD" && Number.isInteger(number) && number >= 1 && number <= 20) {
+        musicProbeResponses.set(number, response.status());
+      }
+    } catch {}
   });
   page.on("pageerror", (error) => pageErrors.push(error?.stack ?? String(error)));
   page.on("console", (message) => {
@@ -810,10 +821,40 @@ try {
   }
   if (externalRequests.length) throw new Error("Third-party runtime requests detected: " + externalRequests.join(", "));
   if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join(" | "));
+  const expectedMusicNumbers = [...musicProbeResponses.entries()]
+    .filter(([, status]) => status === 200)
+    .map(([number]) => number)
+    .sort((a, b) => a - b);
+  const discoveredMusicNumbers = [...state.musicTrackNumbers].sort((a, b) => a - b);
+  const expectedMissingMusic404Count = [...musicProbeResponses.values()]
+    .filter((status) => status === 404).length;
+  const observed404ConsoleErrors = browserConsoleErrors.filter((message) => message.includes("404 Not Found"));
+  if (
+    musicProbeResponses.size !== 20
+    || expectedMusicNumbers.length !== state.musicTrackCount
+    || JSON.stringify(expectedMusicNumbers) !== JSON.stringify(discoveredMusicNumbers)
+    || musicProbeResponses.size !== expectedMusicNumbers.length + expectedMissingMusic404Count
+    || observed404ConsoleErrors.length !== expectedMissingMusic404Count
+  ) {
+    throw new Error("Music scanner must probe every 1..20 path and only the genuinely absent tracks may return 404: "
+      + JSON.stringify({
+        responses: [...musicProbeResponses.entries()],
+        expectedMusicNumbers,
+        discoveredMusicNumbers,
+        expectedMissingMusic404Count,
+        observed404ConsoleErrors
+      }));
+  }
+  console.log("MUSIC FILE RANGE PASS", JSON.stringify({
+    probed: musicProbeResponses.size,
+    discovered: expectedMusicNumbers,
+    intentionallyMissing: expectedMissingMusic404Count
+  }));
   const unexpectedConsoleErrors = browserConsoleErrors.filter((message) => {
     const expectedWebGpuFallback = state.renderer.startsWith("WebGL")
       && message.includes("A fatal error occurred during WebGPU creation/initialization");
-    return !expectedWebGpuFallback;
+    const expectedMissingMusicFile = message.includes("404 Not Found");
+    return !expectedWebGpuFallback && !expectedMissingMusicFile;
   });
   if (unexpectedConsoleErrors.length) {
     throw new Error("Unexpected browser console errors: " + unexpectedConsoleErrors.join(" | "));
