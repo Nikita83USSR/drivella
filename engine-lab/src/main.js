@@ -105,8 +105,8 @@ const labState = {
   tunnelMeshCount: 0,
   tunnelBodyCount: 0,
   tunnelFloorMeshCount: 0,
-  tunnelFloorColliderBodyCount: 0,
-  tunnelFloorColliderTriangleCount: 0,
+  tunnelShellBodyCount: 0,
+  tunnelShellTriangleCount: 0,
   tunnelFloorSupportHalfWidth: 0,
   vehicleReady:false,vehicleWheelbase:null,vehicleTrack:null,vehicleWheelRadius:null,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehicleYaw:0,vehicleSteer:0,
@@ -735,8 +735,8 @@ function createEnvironment(scene) {
   const terrainGridMeshes = new Map();
   const terrainBodies = new Map();
   const tunnelFloorMeshes = new Map();
-  const tunnelFloorCollisionMeshes = new Map();
-  const tunnelFloorBodies = new Map();
+  const tunnelShellCollisionMeshes = new Map();
+  const tunnelShellBodies = new Map();
   const biomeMeshes = new Map();
   const rockBodies = new Map();
   const biomeMaterial = new StandardMaterial("biome-props-material", scene);
@@ -770,7 +770,7 @@ function createEnvironment(scene) {
         roadFurnitureStats: null,
         tunnelMesh: null,
         tunnelFloorMesh: null,
-        tunnelFloorCollisionMesh: null,
+        tunnelShellCollisionMesh: null,
         tunnelGeometryStats: null,
         waterMesh: null,
         shoreMesh: null,
@@ -886,16 +886,16 @@ function createEnvironment(scene) {
           payload.tunnelFloorMesh = tunnelFloorMesh;
           tunnelFloorMeshes.set(chunk.key, tunnelFloorMesh);
         }
-        const tunnelFloorCollisionMesh = createCollisionMeshFromGeometry(
+        const tunnelShellCollisionMesh = createCollisionMeshFromGeometry(
           scene,
           `tunnel-floor-collider-${chunk.x}-${chunk.y}-${chunk.z}`,
           tunnelGeometry.collisionGeometry,
           roadOrigin,
-          { tunnelFloorCollider: true, floorSupportHalfWidth: tunnelGeometry.floorSupportHalfWidth }
+          { tunnelShellCollider: true, floorSupportHalfWidth: tunnelGeometry.floorSupportHalfWidth }
         );
-        if (tunnelFloorCollisionMesh) {
-          payload.tunnelFloorCollisionMesh = tunnelFloorCollisionMesh;
-          tunnelFloorCollisionMeshes.set(chunk.key, tunnelFloorCollisionMesh);
+        if (tunnelShellCollisionMesh) {
+          payload.tunnelShellCollisionMesh = tunnelShellCollisionMesh;
+          tunnelShellCollisionMeshes.set(chunk.key, tunnelShellCollisionMesh);
         }
         labState.tunnelFloorMeshCount = tunnelFloorMeshes.size;
         labState.tunnelFloorSupportHalfWidth = tunnelGeometry.floorSupportHalfWidth;
@@ -933,13 +933,13 @@ function createEnvironment(scene) {
           const body = addPhysicalProbe(scene, collisionMesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
           terrainBodies.set(chunk.key, body);
           updateTerrainCollisionDiagnostics();
-          if (payload.tunnelFloorCollisionMesh) {
+          if (payload.tunnelShellCollisionMesh) {
             const floorBody = addPhysicalProbe(
-              scene, payload.tunnelFloorCollisionMesh, 0, PhysicsShapeType.MESH,
+              scene, payload.tunnelShellCollisionMesh, 0, PhysicsShapeType.MESH,
               { friction: 0.94, restitution: 0.01 }
             );
-            tunnelFloorBodies.set(chunk.key, floorBody);
-            labState.tunnelFloorColliderBodyCount = tunnelFloorBodies.size;
+            tunnelShellBodies.set(chunk.key, floorBody);
+            labState.tunnelShellBodyCount = tunnelShellBodies.size;
           }
         }
       }
@@ -993,21 +993,21 @@ function createEnvironment(scene) {
         payload.tunnelMesh.dispose();
         tunnelMeshes.delete(chunk.key);
       }
-      const tunnelFloorBody = tunnelFloorBodies.get(chunk.key);
+      const tunnelFloorBody = tunnelShellBodies.get(chunk.key);
       if (tunnelFloorBody) {
         tunnelFloorBody.dispose();
-        tunnelFloorBodies.delete(chunk.key);
+        tunnelShellBodies.delete(chunk.key);
       }
-      if (payload?.tunnelFloorCollisionMesh) {
-        payload.tunnelFloorCollisionMesh.dispose();
-        tunnelFloorCollisionMeshes.delete(chunk.key);
+      if (payload?.tunnelShellCollisionMesh) {
+        payload.tunnelShellCollisionMesh.dispose();
+        tunnelShellCollisionMeshes.delete(chunk.key);
       }
       if (payload?.tunnelFloorMesh) {
         payload.tunnelFloorMesh.dispose();
         tunnelFloorMeshes.delete(chunk.key);
       }
       labState.tunnelFloorMeshCount = tunnelFloorMeshes.size;
-      labState.tunnelFloorColliderBodyCount = tunnelFloorBodies.size;
+      labState.tunnelShellBodyCount = tunnelShellBodies.size;
       if (payload?.hydrologyStats) {
         labState.riverSegments = Math.max(0, labState.riverSegments - payload.hydrologyStats.riverSegments);
         labState.lakeTriangles = Math.max(0, labState.lakeTriangles - payload.hydrologyStats.lakeTriangles);
@@ -1051,7 +1051,7 @@ function createEnvironment(scene) {
   return {
     camera, sun, neonGlow, roadMaterial, chunkManager,
     terrainCollisionMeshes, terrainGridMeshes, terrainBodies,
-    tunnelFloorMeshes, tunnelFloorCollisionMeshes, tunnelFloorBodies,
+    tunnelFloorMeshes, tunnelShellCollisionMeshes, tunnelShellBodies,
     biomeMeshes, rockBodies, roadSamples, roadStats, roadFurnitureStats,
     hydrologyStats, bridgeClassification, tunnels, tunnelStats, tunnelSpatialStats,
     tunnelMeshes, waterMeshes, shoreMeshes, roadMeshes, roadMarkingMeshes,
@@ -1075,7 +1075,7 @@ function createCollisionMeshFromGeometry(scene, name, geometry, origin, metadata
   mesh.isPickable = false;
   mesh.metadata = {
     spatialChunk: true,
-    tunnelFloorCollider: true,
+    tunnelShellCollider: true,
     triangleCount: geometry.indices.length / 3,
     ...metadata
   };
@@ -1117,8 +1117,8 @@ let terrainCollisionMeshes;
 let terrainGridMeshes;
 let terrainBodies;
 let tunnelFloorMeshes;
-let tunnelFloorCollisionMeshes;
-let tunnelFloorBodies;
+let tunnelShellCollisionMeshes;
+let tunnelShellBodies;
 let biomeMeshes;
 let rockBodies;
 let roadSamples;
@@ -1196,17 +1196,17 @@ async function enableHavokPhysics() {
       }
     }
     updateTerrainCollisionDiagnostics();
-    for (const [key, mesh] of tunnelFloorCollisionMeshes) {
-      if (!tunnelFloorBodies.has(key)) {
+    for (const [key, mesh] of tunnelShellCollisionMeshes) {
+      if (!tunnelShellBodies.has(key)) {
         const body = addPhysicalProbe(
           scene, mesh, 0, PhysicsShapeType.MESH,
           { friction: 0.94, restitution: 0.01 }
         );
-        tunnelFloorBodies.set(key, body);
+        tunnelShellBodies.set(key, body);
       }
     }
-    labState.tunnelFloorColliderBodyCount = tunnelFloorBodies.size;
-    labState.tunnelFloorColliderTriangleCount = [...tunnelFloorCollisionMeshes.values()]
+    labState.tunnelShellBodyCount = tunnelShellBodies.size;
+    labState.tunnelShellTriangleCount = [...tunnelShellCollisionMeshes.values()]
       .reduce((sum, mesh) => sum + (mesh.metadata?.triangleCount ?? 0), 0);
 
     for (const [key, props] of biomeMeshes) {
@@ -1421,8 +1421,8 @@ async function boot() {
     terrainGridMeshes = environment.terrainGridMeshes;
     terrainBodies = environment.terrainBodies;
     tunnelFloorMeshes = environment.tunnelFloorMeshes;
-    tunnelFloorCollisionMeshes = environment.tunnelFloorCollisionMeshes;
-    tunnelFloorBodies = environment.tunnelFloorBodies;
+    tunnelShellCollisionMeshes = environment.tunnelShellCollisionMeshes;
+    tunnelShellBodies = environment.tunnelShellBodies;
     biomeMeshes = environment.biomeMeshes;
     rockBodies = environment.rockBodies;
     roadStats = environment.roadStats;
@@ -1540,8 +1540,8 @@ async function boot() {
         labState.tunnelMeshCount = tunnelMeshes.size;
         labState.tunnelBodyCount = 0;
         labState.tunnelFloorMeshCount = tunnelFloorMeshes.size;
-        labState.tunnelFloorColliderBodyCount = tunnelFloorBodies.size;
-        labState.tunnelFloorColliderTriangleCount = [...tunnelFloorCollisionMeshes.values()]
+        labState.tunnelShellBodyCount = tunnelShellBodies.size;
+        labState.tunnelShellTriangleCount = [...tunnelShellCollisionMeshes.values()]
           .reduce((sum, mesh) => sum + (mesh.metadata?.triangleCount ?? 0), 0);
         if (tunnelMeta) {
           tunnelMeta.textContent = `Mountain tunnels: ${labState.tunnelCount} bores · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} entrance frames`;
