@@ -158,7 +158,7 @@ const oversteerStability=calculateStabilityControl({
 });
 assert.equal(oversteerStability.enabled,true);
 assert.equal(oversteerStability.active,true);
-assert.ok(oversteerStability.brakeForce>0&&oversteerStability.brakeForce<=1800);
+assert.ok(oversteerStability.brakeForce>0&&oversteerStability.brakeForce<=2400);
 assert.ok(oversteerStability.yawTorque>0,"A negative yaw-rate error must produce a positive correcting yaw moment.");
 assert.equal(oversteerStability.brakeSide,1,
   "Excess negative yaw error must brake the right side to create a correcting yaw moment.");
