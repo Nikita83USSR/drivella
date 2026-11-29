@@ -267,7 +267,6 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
     if (!path || path.length < 2) continue;
     let includedTunnel = false;
 
-    const sections = path.map((sample) => tunnelArch(sample));
     for (let index = 0; index < path.length - 1; index += 1) {
       const a = path[index];
       const b = path[index + 1];
