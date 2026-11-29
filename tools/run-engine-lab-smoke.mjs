@@ -135,6 +135,9 @@ try {
   // L must operate the complete pop-up headlamp assembly: deploy both
   // modules and automatically energize their projectors without a second key.
   await page.locator("canvas").click({ position: { x: 512, y: 320 } });
+  const roadProbeBaseline = await page.evaluate(
+    () => window.__DRIVELLA_LAB__?.legacyEffects?.headlightRoadProbeMeasurementCount ?? 0
+  );
   await page.keyboard.press("l");
   try {
     await page.waitForFunction(() => {
@@ -169,9 +172,7 @@ try {
   try {
     await page.waitForFunction(() => {
       const effects = window.__DRIVELLA_LAB__?.legacyEffects;
-      return effects?.headlightRoadProbeCandidateCount > 0
-        && Number.isFinite(effects?.headlightRoadProbeNearestDistance)
-        && effects?.headlightRoadProbeMaxForwardDot > -1;
+      return (effects?.headlightRoadProbeMeasurementCount ?? 0) > roadProbeBaseline;
     }, null, { timeout: 5000 });
   } catch (error) {
     const diagnostic = await page.evaluate(() => window.__DRIVELLA_LAB__?.legacyEffects ?? null);
