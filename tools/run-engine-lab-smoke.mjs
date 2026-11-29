@@ -445,7 +445,7 @@ try {
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
       rearSlipDegrees:s.vehicleRearSlipAngleDegrees,yawRate:s.vehicleYawRate,
-      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,parked:s.vehicleParked,
+      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,stabilityEnabled:s.vehicleStabilityEnabled,stabilityActive:s.vehicleStabilityActive,stabilityBrakeForce:s.vehicleStabilityBrakeForce,stabilityBrakeSide:s.vehicleStabilityBrakeSide,targetYawRate:s.vehicleTargetYawRate,yawRateError:s.vehicleYawRateError,stabilitySlipDegrees:s.vehicleStabilitySlipAngleDegrees,tractionControlActive:s.vehicleTractionControlActive,tractionControlReduction:s.vehicleTractionControlReduction,parked:s.vehicleParked,
       driveRequested:s.vehicleDriveRequested,totalSpringLoad:s.vehicleTotalSpringLoad,rearLongitudinalForce:s.vehicleRearLongitudinalForce,totalLongitudinalForce:s.vehicleTotalLongitudinalForce,
       velocityX:s.vehicleVelocityX,velocityY:s.vehicleVelocityY,velocityZ:s.vehicleVelocityZ,
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
@@ -509,7 +509,7 @@ try {
   await page.waitForTimeout(500);
   handlingSamples.corner=await sampleVehicle();
   await page.keyboard.down(" ");
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(240);
   handlingSamples.handbrake=await sampleVehicle();
   await page.keyboard.up("d");
   await page.keyboard.up(" ");
@@ -517,6 +517,28 @@ try {
   await page.waitForTimeout(450);
   handlingSamples.countersteer=await sampleVehicle();
   await page.keyboard.up("a");
+  if(handlingSamples.corner.stabilityEnabled!==true||handlingSamples.corner.stabilityActive!==true){
+    throw new Error("ESP drift guard did not intervene during a normal non-handbrake corner: "+JSON.stringify(handlingSamples.corner));
+  }
+  if(Math.abs(handlingSamples.corner.slipDegrees)>3.5){
+    throw new Error("Normal steering exceeded the no-drift slip envelope: "+JSON.stringify(handlingSamples.corner));
+  }
+  if(handlingSamples.handbrake.stabilityEnabled!==false||handlingSamples.handbrake.stabilityBrakeForce!==0
+      ||handlingSamples.handbrake.tractionControlActive!==false){
+    throw new Error("Handbrake must release ESC/TCS intervention to permit an intentional rear slide: "+JSON.stringify(handlingSamples.handbrake));
+  }
+  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+0.75){
+    throw new Error("Handbrake did not create a clearly larger slip angle than normal steering: "+JSON.stringify({
+      normalCorner:handlingSamples.corner,handbrake:handlingSamples.handbrake
+    }));
+  }
+  console.log("DRIFT GUARD / HANDBRAKE SPLIT PASS",JSON.stringify({
+    normalSlipDegrees:handlingSamples.corner.slipDegrees,
+    handbrakeSlipDegrees:handlingSamples.handbrake.slipDegrees,
+    normalStabilityActive:handlingSamples.corner.stabilityActive,
+    handbrakeStabilityEnabled:handlingSamples.handbrake.stabilityEnabled,
+    handbrakeTractionControlActive:handlingSamples.handbrake.tractionControlActive
+  }));
   await page.keyboard.up("w");
 
   await page.keyboard.down("w");
