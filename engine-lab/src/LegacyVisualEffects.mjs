@@ -28,8 +28,7 @@ import {
   Texture,
   Vector2,
   Vector3,
-  VolumetricLightScatteringPostProcess,
-  ShaderStore
+  VolumetricLightScatteringPostProcess
 } from "@babylonjs/core";
 import { Constants } from "@babylonjs/core/Engines/constants.js";
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -1432,7 +1431,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     this.vehicle = vehicle;
     try {
       this.registerShadowReceiver(vehicle.chassis);
-      const bodyOutlineGroup = [];
+      const vehicleInkMeshes = [];
       for (const mesh of vehicle.bodyRoot?.getChildMeshes?.() ?? []) {
         this.registerShadowReceiver(mesh);
         if (mesh.metadata?.headlightOptic && mesh.metadata.headlightPart === "projector-core") {
@@ -1442,23 +1441,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (mesh.material === vehicle.materials?.get?.("bodyTail")) {
           this.tailLampMesh = mesh;
         }
-        if (isVehicleOutlineExcludedMesh(mesh)) continue;
-        this.applyVehicleOutline(mesh);
-        bodyOutlineGroup.push(mesh);
+        vehicleInkMeshes.push(mesh);
       }
-      this.addVehicleOutlineGroup(bodyOutlineGroup);
       for (const pivot of vehicle.wheelPivots?.values?.() ?? []) {
-        const wheelOutlineGroup = [];
         for (const mesh of pivot.getChildMeshes?.() ?? []) {
           this.registerShadowReceiver(mesh);
-          // The tyre carries the wheel silhouette. Rim and extra-detail meshes
-          // remain fully rendered but do not draw overlapping internal ink.
-          if (!isVehicleTyreOutlineMesh(mesh)) continue;
-          this.applyVehicleOutline(mesh);
-          wheelOutlineGroup.push(mesh);
+          vehicleInkMeshes.push(mesh);
         }
-        this.addVehicleOutlineGroup(wheelOutlineGroup);
       }
+      this.setVehicleInkMeshes(vehicleInkMeshes);
 
       // Register both projector spots before the decorative underbody points.
       // The road material is intentionally capped at 12 lights (2 sky/sun + 8
@@ -1534,85 +1525,138 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     }
   }
 
-  createVehicleOutlineLayer() {
+  createVehicleInkPass() {
     try {
-      // A screen-space mask produces a consistent, crisp contour in pixels.
-      // Unlike mesh.renderOutline, its thickness does not depend on the
-      // Countach's per-triangle normals or the model's distance from camera.
-      this.vehicleOutlineLayer = new SelectionOutlineLayer(
-        "drivella-countach-selection-outline",
-        this.scene,
-        { outlineMethod: Constants.OUTLINELAYER_SAMPLING_OCTADIRECTIONAL }
-      );
-      this.vehicleOutlineLayer.outlineColor = Color3.Black();
-      this.vehicleOutlineLayer.outlineThickness = 2.5;
-      this.vehicleOutlineLayer.useDepthOcclusion = true;
-      this.vehicleOutlineLayer.occlusionStrength = 1.0;
-      this.vehicleOutlineLayer.occlusionThreshold = 0.00002;
+      const useWebGPU = Boolean(this.engine.isWebGPU);
+      const shaderLanguage = useWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
+      this.vehicleInkShaderLanguage = useWebGPU ? "WGSL" : "GLSL";
 
-      // The primary layer outlines the complete car as one silhouette. A
-      // second, finer layer traces only major painted/material panel groups,
-      // creating toon-style internal seams without outlining every triangle.
-      this.vehicleInnerOutlineLayer = new SelectionOutlineLayer(
-        "drivella-countach-inner-panel-outline",
-        this.scene,
-        { outlineMethod: Constants.OUTLINELAYER_SAMPLING_OCTADIRECTIONAL }
-      );
-      this.vehicleInnerOutlineLayer.outlineColor = Color3.Black();
-      this.vehicleInnerOutlineLayer.outlineThickness = 1.1;
-      this.vehicleInnerOutlineLayer.useDepthOcclusion = true;
-      this.vehicleInnerOutlineLayer.occlusionStrength = 1.0;
-      this.vehicleInnerOutlineLayer.occlusionThreshold = 0.00002;
-    } catch (error) {
-      this.vehicleOutlineLayer = null;
-      this.vehicleInnerOutlineLayer = null;
-      this.recordError("vehicle screen-space outline", error);
-    }
-  }
-
-  applyVehicleOutline(mesh) {
-    if (!mesh || mesh.isDisposed?.()) return;
-    mesh.outlineColor = Color3.Black();
-    // Keep the vertex-extruded renderer only as a defensive fallback for
-    // environments where the screen-space outline layer cannot initialize.
-    mesh.renderOutline = !this.vehicleOutlineLayer && this.outlinesEnabled;
-    mesh.outlineWidth = 0.14;
-    this.outlineMeshes.add(mesh);
-    if (toonInnerOutlineMeshNames.has(mesh.name)) {
-      this.outlineInnerSelectionMeshes.push(mesh);
-      if (this.vehicleInnerOutlineLayer && this.outlinesEnabled) {
-        this.vehicleInnerOutlineLayer.addSelection(mesh);
+      if (useWebGPU) {
+        ShaderStore.ShadersStoreWGSL[vehicleInkShaderName + "VertexShader"] = vehicleInkVertexWGSL;
+        ShaderStore.ShadersStoreWGSL[vehicleInkShaderName + "PixelShader"] = vehicleInkFragmentWGSL;
+        ShaderStore.ShadersStoreWGSL[vehicleInkPostProcessName + "PixelShader"] = vehicleInkPostProcessWGSL;
+      } else {
+        Effect.ShadersStore[vehicleInkShaderName + "VertexShader"] = vehicleInkVertexGLSL;
+        Effect.ShadersStore[vehicleInkShaderName + "PixelShader"] = vehicleInkFragmentGLSL;
+        Effect.ShadersStore[vehicleInkPostProcessName + "PixelShader"] = vehicleInkPostProcessGLSL;
       }
-    }
 
-    // The silhouette layer draws the whole car as one clean outer contour.
-    // These selective geometry creases add only the sharper internal body
-    // folds, without outlining every triangle or the pop-up lamp brackets.
-    if (toonCreaseMeshNames.has(mesh.name)) {
-      try {
-        // The pop-up covers contain shallow folded side facets. A slightly
-        // more sensitive crease threshold keeps these side/top edges from
-        // vanishing as the view direction changes, without outlining every
-        // coplanar triangle.
-        const creaseThreshold = mesh.metadata?.headlightCap ? 0.985 : 0.92;
-        if (!mesh.edgesRenderer) mesh.enableEdgesRendering(creaseThreshold, false);
-        if (mesh.edgesRenderer) {
-          mesh.edgesRenderer.edgesColor = new Color4(0.004, 0.005, 0.008, 1);
-          mesh.edgesRenderer.edgesWidth = 1.55;
-          mesh.edgesRenderer.isEnabled = this.outlinesEnabled;
+      this.vehicleInkMaterial = new ShaderMaterial(
+        "drivella-vehicle-normal-depth-material",
+        this.scene,
+        { vertex: vehicleInkShaderName, fragment: vehicleInkShaderName },
+        {
+          attributes: ["position", "normal"],
+          uniforms: ["world", "view", "viewProjection"],
+          shaderLanguage
         }
-      } catch (error) {
-        this.recordError("toon crease edge renderer: " + mesh.name, error);
-      }
+      );
+      this.vehicleInkMaterial.backFaceCulling = false;
+
+      // One full-resolution vehicle-only pass. Hardware depth testing keeps
+      // rear surfaces and hidden components out of the normal/depth mask.
+      this.vehicleInkRenderTarget = new RenderTargetTexture(
+        "drivella-vehicle-normal-depth-mask",
+        { ratio: 1 },
+        this.scene,
+        {
+          generateMipMaps: false,
+          doNotChangeAspectRatio: true,
+          type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
+          samplingMode: Texture.NEAREST_SAMPLINGMODE,
+          generateDepthBuffer: true,
+          generateStencilBuffer: false,
+          format: Constants.TEXTUREFORMAT_RGBA,
+          samples: 1
+        }
+      );
+      this.vehicleInkRenderTarget.gammaSpace = false;
+      this.vehicleInkRenderTarget.clearColor = new Color4(0, 0, 0, 0);
+      this.vehicleInkRenderTarget.activeCamera = this.camera;
+      this.vehicleInkRenderTarget.useCameraPostProcesses = false;
+      this.vehicleInkRenderTarget.renderParticles = false;
+      this.vehicleInkRenderTarget.renderSprites = false;
+      this.vehicleInkRenderTarget.refreshRate = 1;
+
+      this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => {
+        this.vehicleInkOriginalMaterials.clear();
+        for (const mesh of this.vehicleInkMeshes) {
+          if (!mesh || mesh.isDisposed?.()) continue;
+          this.vehicleInkOriginalMaterials.set(mesh, mesh.material);
+          mesh.material = this.vehicleInkMaterial;
+        }
+        this.vehicleInkRenderPassCount += 1;
+        this.vehicleInkMaterialsRestored = false;
+      });
+
+      this.vehicleInkRenderTarget.onAfterRenderObservable.add(() => {
+        for (const [mesh, material] of this.vehicleInkOriginalMaterials) {
+          if (!mesh || mesh.isDisposed?.()) continue;
+          mesh.material = material;
+          this.vehicleInkRestoreCount += 1;
+        }
+        this.vehicleInkOriginalMaterials.clear();
+        this.vehicleInkMaterialsRestored = true;
+      });
+
+      this.scene.customRenderTargets.push(this.vehicleInkRenderTarget);
+
+      // Composite the detected silhouette and crease lines after the scene's
+      // lighting/reflection passes. This is the same normal/depth edge method
+      // used by the original DRIVELLA renderer, independent of mesh names.
+      this.vehicleInkPostProcess = new PostProcess(
+        "drivella-screen-space-vehicle-ink",
+        vehicleInkPostProcessName,
+        ["texelSize", "outlineStrength"],
+        ["vehicleInkSampler"],
+        1.0,
+        this.camera,
+        Texture.BILINEAR_SAMPLINGMODE,
+        this.engine,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        undefined,
+        shaderLanguage
+      );
+      this.vehicleInkPostProcess.onApply = (effect) => {
+        const width = Math.max(1, this.engine.getRenderWidth(true));
+        const height = Math.max(1, this.engine.getRenderHeight(true));
+        effect.setTexture("vehicleInkSampler", this.vehicleInkRenderTarget);
+        effect.setVector2("texelSize", new Vector2(1 / width, 1 / height));
+        effect.setFloat("outlineStrength", this.outlinesEnabled ? 1 : 0);
+      };
+      this.vehicleInkPostProcessAttached = true;
+    } catch (error) {
+      this.vehicleInkOriginalMaterials.clear();
+      this.vehicleInkRenderTarget?.dispose();
+      this.vehicleInkRenderTarget = null;
+      this.vehicleInkMaterial?.dispose();
+      this.vehicleInkMaterial = null;
+      this.vehicleInkPostProcess?.dispose();
+      this.vehicleInkPostProcess = null;
+      this.vehicleInkPostProcessAttached = false;
+      this.recordError("screen-space normal/depth vehicle ink", error);
     }
   }
 
-  addVehicleOutlineGroup(meshes) {
-    const group = [...new Set(meshes)].filter((mesh) => mesh && !mesh.isDisposed?.());
-    if (!group.length) return;
-    this.outlineSelectionGroups.push(group);
-    if (this.vehicleOutlineLayer && this.outlinesEnabled) {
-      this.vehicleOutlineLayer.addSelection(group.length === 1 ? group[0] : group);
+  setVehicleInkMeshes(meshes) {
+    const uniqueMeshes = [...new Set(meshes)]
+      .filter((mesh) => mesh && !mesh.isDisposed?.());
+    this.vehicleInkMeshes = uniqueMeshes;
+    this.outlineMeshes.clear();
+    for (const mesh of uniqueMeshes) {
+      this.outlineMeshes.add(mesh);
+      // The screen-space pass owns all vehicle ink; disable any legacy
+      // per-mesh outline path left on a mesh by a previously constructed rig.
+      mesh.renderOutline = false;
+      if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = false;
+    }
+    if (this.vehicleInkRenderTarget) {
+      this.vehicleInkRenderTarget.renderList = uniqueMeshes;
     }
   }
 
@@ -1815,26 +1859,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         break;
       case "outlines":
         this.outlinesEnabled = value;
-        if (this.vehicleOutlineLayer) {
-          this.vehicleOutlineLayer.clearSelection();
-          this.vehicleInnerOutlineLayer?.clearSelection();
-          if (value) {
-            for (const group of this.outlineSelectionGroups) {
-              const visibleGroup = group.filter((mesh) => !mesh.isDisposed?.());
-              if (visibleGroup.length) this.vehicleOutlineLayer.addSelection(visibleGroup.length === 1 ? visibleGroup[0] : visibleGroup);
-            }
-            for (const mesh of this.outlineInnerSelectionMeshes) {
-              if (!mesh.isDisposed?.()) this.vehicleInnerOutlineLayer?.addSelection(mesh);
-            }
-          }
+        if (this.vehicleInkRenderTarget) {
+          this.vehicleInkRenderTarget.refreshRate = value ? 1 : 0;
         }
-        for (const mesh of this.outlineMeshes) {
-          if (!mesh.isDisposed?.()) {
-            mesh.renderOutline = !this.vehicleOutlineLayer && value;
-            if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = value;
-            mesh.outlineColor = Color3.Black();
-            mesh.outlineWidth = 0.14;
-          }
+        if (this.vehicleInkPostProcess && this.vehicleInkPostProcessAttached !== value) {
+          if (value) this.camera.attachPostProcess(this.vehicleInkPostProcess);
+          else this.camera.detachPostProcess(this.vehicleInkPostProcess);
+          this.vehicleInkPostProcessAttached = value;
         }
         break;
       case "headlights":
