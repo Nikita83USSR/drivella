@@ -445,11 +445,11 @@ try {
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
       rearSlipDegrees:s.vehicleRearSlipAngleDegrees,yawRate:s.vehicleYawRate,
-      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,roll:s.vehicleRoll,parked:s.vehicleParked,
+      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,parked:s.vehicleParked,
       driveRequested:s.vehicleDriveRequested,totalSpringLoad:s.vehicleTotalSpringLoad,rearLongitudinalForce:s.vehicleRearLongitudinalForce,totalLongitudinalForce:s.vehicleTotalLongitudinalForce,
       velocityX:s.vehicleVelocityX,velocityY:s.vehicleVelocityY,velocityZ:s.vehicleVelocityZ,
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
-      wheels:s.vehicleWheelDiagnostics?.map(w=>({key:w.key,compression:w.compression,springForce:w.springForce,damperForce:w.damperForce,bumpForce:w.bumpForce,rawSpringForce:w.rawSpringForce,anchorY:w.anchorY,suspensionLength:w.suspensionLength,pointVelocityY:w.pointVelocityY,contactY:w.contactY})) ,
+      wheels:s.vehicleWheelDiagnostics?.map(w=>({key:w.key,compression:w.compression,springForce:w.springForce,damperForce:w.damperForce,bumpForce:w.bumpForce,rawSpringForce:w.rawSpringForce,anchorX:w.anchorX,anchorY:w.anchorY,anchorZ:w.anchorZ,wheelCenterX:w.wheelCenterX,wheelCenterY:w.wheelCenterY,wheelCenterZ:w.wheelCenterZ,lateralOffset:w.lateralOffset,suspensionTravel:w.suspensionTravel,suspensionLength:w.suspensionLength,pointVelocityY:w.pointVelocityY,contactY:w.contactY})) ,
       lampFlareAnchors:s.legacyEffects?.lampFlareAnchors ?? [],lampFlareAnchoringMaxError:s.legacyEffects?.lampFlareAnchoringMaxError ?? null,
       bottomClearance:s.vehicleRoadBodyBottomClearance,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
       forwardX:s.vehicleForwardX,forwardZ:s.vehicleForwardZ,roadY:s.vehicleRoadSurfaceY,roadDistance:s.vehicleRoadDistance,
@@ -476,6 +476,26 @@ try {
     throw new Error("Lamp starbursts detached from their source meshes while the vehicle was moving: "
       + JSON.stringify(handlingSamples.accelerationT1000.lampFlareAnchors));
   }
+  const accelerationSweep=[];
+  for(let i=0;i<8;i++){
+    await page.waitForTimeout(100);
+    accelerationSweep.push(await sampleVehicle());
+  }
+  handlingSamples.accelerationSweep=accelerationSweep;
+  const accelerationStability=[handlingSamples.accelerationT180,handlingSamples.accelerationT500,handlingSamples.accelerationT1000,...accelerationSweep];
+  const maxPitchDelta=Math.max(...accelerationStability.map(sample=>Math.abs(sample.pitch-beforeDrive.pitch)));
+  const maxPitchRate=Math.max(...accelerationStability.map(sample=>Math.abs(sample.pitchRate)));
+  const maxWheelLateralOffset=Math.max(...accelerationStability.flatMap(sample=>(sample.wheels??[]).map(wheel=>wheel.lateralOffset??Infinity)));
+  const minContacts=Math.min(...accelerationStability.map(sample=>sample.contacts));
+  if(minContacts!==4||maxPitchDelta>.18||maxPitchRate>3.5||maxWheelLateralOffset>.003){
+    throw new Error("Suspension/acceleration stability failed: "+JSON.stringify({
+      minContacts,maxPitchDelta,maxPitchRate,maxWheelLateralOffset,accelerationStability
+    }));
+  }
+  console.log("VEHICLE SUSPENSION STABILITY PASS",JSON.stringify({
+    minContacts,maxPitchDelta,maxPitchRate,maxWheelLateralOffset,
+    driveRampSamples:accelerationStability.map(sample=>({speedKmh:sample.speedKmh,pitch:sample.pitch,pitchRate:sample.pitchRate,driveRequested:sample.driveRequested}))
+  }));
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/engine-lab-lamp-flare-follow-preview.png" });
   await page.waitForTimeout(500);
