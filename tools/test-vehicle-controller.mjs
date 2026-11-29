@@ -152,6 +152,27 @@ const normalStability=calculateStabilityControl({
 assert.equal(normalStability.enabled,true);
 assert.equal(normalStability.active,false,
   "Normal steering with no excess yaw or lateral slip must not trigger stability braking.");
+const subDeadbandStability=calculateStabilityControl({
+  speed:12,forwardSpeed:12,steerAngle:.22,
+  yawRate:12*Math.tan(.22)/rig.wheelbase+.04,
+  lateralSpeed:0,wheelbase:rig.wheelbase,handbrake:false
+});
+assert.equal(subDeadbandStability.yawRateError>.0,true);
+assert.ok(Math.abs(subDeadbandStability.yawRateError)<.07);
+assert.equal(subDeadbandStability.yawTorque,0,
+  "ESP must not apply a micro-correction while yaw error remains inside its deadband.");
+assert.equal(subDeadbandStability.brakeForce,0);
+assert.equal(subDeadbandStability.active,false,
+  "Sub-deadband yaw noise must not activate stability control.");
+const aboveDeadbandStability=calculateStabilityControl({
+  speed:12,forwardSpeed:12,steerAngle:.22,
+  yawRate:12*Math.tan(.22)/rig.wheelbase+.09,
+  lateralSpeed:0,wheelbase:rig.wheelbase,handbrake:false
+});
+assert.ok(Math.abs(aboveDeadbandStability.yawRateError)>.07);
+assert.ok(aboveDeadbandStability.yawTorque<0,
+  "ESP torque must oppose yaw-rate error only after the deadband is exceeded.");
+assert.equal(aboveDeadbandStability.active,true);
 const oversteerStability=calculateStabilityControl({
   speed:12,forwardSpeed:12,steerAngle:.22,yawRate:-.5,
   lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:false
