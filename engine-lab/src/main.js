@@ -114,7 +114,7 @@ const labState = {
   cameraFollowFinite:false,cameraFollowAlpha:null,cameraFollowBeta:null,cameraFollowRadius:null,
   audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
-  vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehicleYaw:0,vehicleSteer:0,
+  vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
   vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],
@@ -1639,7 +1639,7 @@ async function boot() {
         labState.vehicleBodyMass=t.bodyMass;labState.vehicleGravityFactor=t.gravityFactor;
         labState.vehiclePhysicsStep=t.physicsStep;labState.vehiclePhysicsSubStep=t.physicsSubStep;
         labState.vehicleEngineTimeStepMs=t.engineTimeStepMs;labState.vehicleDeterministicLockstep=t.deterministicLockstep;labState.vehicleLockstepMaxSteps=t.lockstepMaxSteps;
-        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;
+        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehiclePitchRate=t.pitchRate;labState.vehiclePitchTorque=t.pitchTorque;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;
         labState.vehicleWheelContacts=t.wheelContactCount;
         labState.vehicleForwardSpeed=t.forwardSpeed;labState.vehicleLateralSpeed=t.lateralSpeed;
         labState.vehicleSlipAngle=t.slipAngle;labState.vehicleSlipAngleDegrees=t.slipAngleDegrees;
