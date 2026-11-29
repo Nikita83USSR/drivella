@@ -40,7 +40,7 @@
 
   <aside class="controls">
     <div class="controls-title">DRIVELLA GTS / COUNTACH</div>
-    <p>W / ↑ accelerate · S / ↓ brake or reverse<br>A / ← D / → steer · Space handbrake<br>Mouse drag to orbit · wheel to zoom</p>
+    <p>W / ↑ accelerate · S / ↓ brake or reverse<br>A / ← D / → steer · Space handbrake<br>C / 1–4 cameras · hold + drag LMB to look<br>Middle mouse: engine orbit debug · M music</p>
     <div class="button-row">
       <button id="dropButton" type="button" disabled>DROP RIGID BODY</button>
       <button id="resetButton" type="button">RESET VIEW</button>
@@ -51,6 +51,24 @@
       <span><i class="axis-y"></i> Y</span>
       <span><i class="axis-z"></i> Z</span>
     </div>
+  </aside>
+
+  <aside class="drive-panel" id="drivePanel" aria-label="Driving camera and audio controls">
+    <div class="drive-panel-heading">DRIVELLA / DRIVE SYSTEM</div>
+    <div class="camera-control-row">
+      <button id="cameraPrev" type="button" aria-label="Previous camera">‹</button>
+      <strong id="cameraLabel">CAM 2 · CLOSE CHASE</strong>
+      <button id="cameraNext" type="button" aria-label="Next camera">›</button>
+    </div>
+    <div class="music-status" id="musicLabel">♫ MUSIC SCANNING…</div>
+    <div class="drive-button-row">
+      <button id="musicToggle" type="button">MUSIC ON</button>
+      <button id="musicNext" type="button">NEXT TRACK ↗</button>
+      <button id="sfxToggle" type="button">SFX ON</button>
+    </div>
+    <label class="volume-row"><span>MUSIC</span><input id="musicVolume" type="range" min="0" max="100" value="52"></label>
+    <label class="volume-row"><span>ENGINE / TYRES</span><input id="sfxVolume" type="range" min="0" max="100" value="80"></label>
+    <div class="drive-panel-hint">20 FILE SLOTS SCANNED · M TO TOGGLE MUSIC</div>
   </aside>
 
   <aside class="fx-panel" id="fxPanel" aria-hidden="true">
