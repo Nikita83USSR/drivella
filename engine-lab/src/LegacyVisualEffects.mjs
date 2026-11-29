@@ -4,6 +4,7 @@ import {
   DefaultRenderingPipeline,
   Effect,
   Engine,
+  Matrix,
   ShaderStore,
   MaterialPluginBase,
   ShaderLanguage,
@@ -831,6 +832,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         effect.setFloat("opticsEnabled", this.lensFlaresEnabled ? 1 : 0);
 
         const transform = this.camera.getTransformationMatrix();
+        const viewport = this.camera.viewport.toGlobal(width, height);
         const sourceByName = new Map(this.lampFlareObjects.map((item) => [item.name, item]));
         const uniforms = [
           ["headlampLeft", "headlamp-left"],
@@ -858,21 +860,32 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           }
 
           const worldPosition = new Vector3(world[0], world[1], world[2]);
-          const projected = Vector3.TransformCoordinates(worldPosition, transform);
+          // Project world positions through Babylon's viewport conversion
+          // instead of hand-mapping NDC. This keeps post-process UVs aligned
+          // with the rendered scene on both WebGL and WebGPU, including the
+          // viewport origin and the API-specific clip-space convention.
+          const projected = Vector3.Project(worldPosition, Matrix.Identity(), transform, viewport);
           if (
             projected.z <= 0 || projected.z >= 1 ||
-            Math.abs(projected.x) > 1.08 || Math.abs(projected.y) > 1.08
+            projected.x < -width * 0.08 || projected.x > width * 1.08 ||
+            projected.y < -height * 0.08 || projected.y > height * 1.08
           ) {
+            item.projectedScreenPosition = null;
             effect.setFloat4(uniformName, 0, 0, 0.03, 0);
             effect.setFloat3(uniformName + "Tint", tint[0], tint[1], tint[2]);
             continue;
           }
 
+          item.projectedScreenPosition = [
+            Number((projected.x / width).toFixed(6)),
+            Number((projected.y / height).toFixed(6)),
+            Number(projected.z.toFixed(6))
+          ];
           const radiusPixels = clamp(Number(item.renderRadiusPixels ?? item.radiusPixels ?? 18), 8, 48);
           effect.setFloat4(
             uniformName,
-            projected.x * 0.5 + 0.5,
-            0.5 - projected.y * 0.5,
+            projected.x / width,
+            projected.y / height,
             radiusPixels / height,
             strength
           );
@@ -1197,6 +1210,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         position: (item.worldPosition ?? item.plane.position.asArray()).map((value) => Number(value.toFixed(5))),
         error: Number((item.anchorError ?? Infinity).toFixed(6)),
         sourceLensDistance: Number(sourceLensDistance.toFixed(5)),
+        screenPosition: item.projectedScreenPosition ?? null,
         visible: Number(item.intensity ?? 0) > 0.035,
         radiusPixels: item.radiusPixels,
         intensity: Number((item.intensity ?? 0).toFixed(3)),
@@ -1589,10 +1603,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (!vehicle) return;
     this.syncHeadlampTransforms();
     this.syncHeadlightOutput();
-    // Keep every screen-space diffraction source in the same frame as the
-    // animated vehicle. The post-process reads these world positions later
-    // in the render, so this update must run for every vehicle frame.
-    this.updateLampFlares(vehicle);
 
     // Match the stable renderer: running lamps are red and the brake state
     // increases red output without washing the lens toward white.
