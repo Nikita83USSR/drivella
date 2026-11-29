@@ -1,7 +1,6 @@
 import {
   Color3,
   Color4,
-  Constants,
   DefaultRenderingPipeline,
   Effect,
   Engine,
@@ -24,11 +23,12 @@ import {
   SSRRenderingPipeline,
   SpotLight,
   StandardMaterial,
-  SelectionOutlineLayer,
   Texture,
   Vector3,
   VolumetricLightScatteringPostProcess
 } from "@babylonjs/core";
+import { Constants } from "@babylonjs/core/Engines/constants.js";
+import { SelectionOutlineLayer } from "@babylonjs/core/Layers/selectionOutlineLayer.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
