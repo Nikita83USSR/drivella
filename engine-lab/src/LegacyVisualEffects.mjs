@@ -15,8 +15,10 @@ import {
   MeshBuilder,
   PointLight,
   PostProcess,
+  RenderTargetTexture,
   Scene,
   ShadowGenerator,
+  ShaderMaterial,
   Sprite,
   SpriteManager,
   SSAORenderingPipeline,
@@ -24,57 +26,178 @@ import {
   SpotLight,
   StandardMaterial,
   Texture,
+  Vector2,
   Vector3,
-  VolumetricLightScatteringPostProcess
+  VolumetricLightScatteringPostProcess,
+  ShaderStore
 } from "@babylonjs/core";
 import { Constants } from "@babylonjs/core/Engines/constants.js";
-import { SelectionOutlineLayer } from "@babylonjs/core/Layers/selectionOutlineLayer.js";
-
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-const toonInnerOutlineMeshNames = new Set([
-  "countach-bodyPaint",
-  "countach-bodyPlastic",
-  "countach-bodyBlack",
-  "countach-bodyMetal",
-  "countach-sideMirror_bodyPlastic",
-  "countach-glass",
-  "countach-popup-hood-cap-L",
-  "countach-popup-hood-cap-R"
-]);
+// DRIVELLA's original toon renderer did not enumerate model edges. It rendered
+// the whole vehicle to a normal/depth mask, then detected discontinuities in
+// screen space. Keep the two shaders shared by WebGL and WebGPU so every car
+// part, including new parts and moving lamp covers, participates automatically.
+const vehicleInkShaderName = "drivellaVehicleInkMask";
+const vehicleInkVertexGLSL = `
+attribute vec3 position;
+attribute vec3 normal;
+uniform mat4 world;
+uniform mat4 view;
+uniform mat4 viewProjection;
+varying vec3 vVehicleInkNormal;
+varying float vVehicleInkDepth;
+void main(void) {
+  vec4 worldPosition = world * vec4(position, 1.0);
+  vec4 viewPosition = view * worldPosition;
+  vVehicleInkNormal = normalize(mat3(view * world) * normal);
+  vVehicleInkDepth = clamp(length(viewPosition.xyz) / 24.0, 0.0, 1.0);
+  gl_Position = viewProjection * worldPosition;
+}`;
 
-// Only the large body meshes receive crease ink. Small headlamp mounting
-// details are deliberately excluded so their hidden undersides do not become
-// decorative panel outlines.
-const toonCreaseMeshNames = new Set([
-  "countach-bodyPaint",
-  "countach-bodyPlastic",
-  "countach-bodyBlack",
-  "countach-bodyMetal",
-  "countach-glass",
-  "countach-popup-hood-cap-L",
-  "countach-popup-hood-cap-R"
-]);
+const vehicleInkFragmentGLSL = `
+precision highp float;
+varying vec3 vVehicleInkNormal;
+varying float vVehicleInkDepth;
+void main(void) {
+  vec3 normal = normalize(vVehicleInkNormal) * 0.5 + 0.5;
+  gl_FragColor = vec4(normal, 0.25 + 0.75 * vVehicleInkDepth);
+}`;
 
-// Keep the moving pop-up covers in the car silhouette and panel ink so their
-// perimeter remains visible at every camera angle. Only the optical internals
-// and tiny bumper details are excluded to avoid drawing hidden brackets.
-const isVehicleOutlineExcludedMesh = (mesh) => {
-  const name = String(mesh?.name ?? "");
-  const metadata = mesh?.metadata ?? {};
-  return Boolean(
-    metadata.headlightOptic
-    || metadata.vehicleSignal
-    || metadata.vehicleSignalFrame
-    || metadata.vehicleFogLamp
-    || metadata.vehicleFogLampFrame
-  )
-    || name.startsWith("countach-frontDetail_")
-    || name === "countach-frontLowerPaint"
-    || name.startsWith("countach-bodyTailSignal");
-};
+const vehicleInkVertexWGSL = `
+attribute position: vec3f;
+attribute normal: vec3f;
+uniform world: mat4x4f;
+uniform view: mat4x4f;
+uniform viewProjection: mat4x4f;
+varying vVehicleInkNormal: vec3f;
+varying vVehicleInkDepth: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let worldPosition = uniforms.world * vec4f(vertexInputs.position, 1.0);
+  let viewPosition = uniforms.view * worldPosition;
+  vertexOutputs.vVehicleInkNormal = normalize((uniforms.view * uniforms.world * vec4f(vertexInputs.normal, 0.0)).xyz);
+  vertexOutputs.vVehicleInkDepth = clamp(length(viewPosition.xyz) / 24.0, 0.0, 1.0);
+  vertexOutputs.position = uniforms.viewProjection * worldPosition;
+}
+`;
 
-const isVehicleTyreOutlineMesh = (mesh) => /(?:^|-)(?:front|rear)_tyre$/.test(String(mesh?.name ?? ""));
+const vehicleInkFragmentWGSL = `
+varying vVehicleInkNormal: vec3f;
+varying vVehicleInkDepth: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let normal = normalize(fragmentInputs.vVehicleInkNormal) * 0.5 + vec3f(0.5);
+  fragmentOutputs.color = vec4f(normal, 0.25 + 0.75 * fragmentInputs.vVehicleInkDepth);
+}
+`;
+
+const vehicleInkPostProcessName = "drivellaVehicleInk";
+const vehicleInkPostProcessGLSL = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform sampler2D vehicleInkSampler;
+uniform vec2 texelSize;
+uniform float outlineStrength;
+
+float vehicleInkSampleEdge(vec2 uv, vec3 centerNormal, float centerDepth) {
+  vec4 sampleValue = texture2D(vehicleInkSampler, uv);
+  if (sampleValue.a < 0.12) return 1.0;
+  vec3 neighbourNormal = normalize(sampleValue.rgb * 2.0 - 1.0);
+  float normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
+  float neighbourDepth = clamp((sampleValue.a - 0.25) / 0.75, 0.0, 1.0);
+  float depthDelta = abs(centerDepth - neighbourDepth);
+  float normalEdge = smoothstep(0.022, 0.18, normalDelta);
+  float depthEdge = smoothstep(0.006, 0.030, depthDelta);
+  return max(normalEdge, depthEdge);
+}
+
+void main(void) {
+  vec4 sceneColor = texture2D(textureSampler, vUV);
+  vec4 center = texture2D(vehicleInkSampler, vUV);
+  float edge = 0.0;
+
+  if (center.a >= 0.12 && outlineStrength > 0.001) {
+    vec3 centerNormal = normalize(center.rgb * 2.0 - 1.0);
+    float centerDepth = clamp((center.a - 0.25) / 0.75, 0.0, 1.0);
+
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(texelSize.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(0.0, texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + texelSize, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV - texelSize, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(texelSize.x, -texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(-texelSize.x, texelSize.y), centerNormal, centerDepth));
+
+    vec2 detailOffset = texelSize * 1.38;
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(vUV - vec2(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+  }
+
+  float inkAlpha = clamp(smoothstep(0.12, 0.62, edge) * outlineStrength * 0.86, 0.0, 0.86);
+  vec3 inkColor = vec3(0.004, 0.005, 0.008);
+  gl_FragColor = vec4(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
+}
+`;
+
+const vehicleInkPostProcessWGSL = `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+var vehicleInkSamplerSampler: sampler;
+var vehicleInkSampler: texture_2d<f32>;
+uniform texelSize: vec2f;
+uniform outlineStrength: f32;
+
+fn vehicleInkSampleEdge(uv: vec2f, centerNormal: vec3f, centerDepth: f32) -> f32 {
+  let sampleValue = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, uv, 0.0);
+  if (sampleValue.a < 0.12) {
+    return 1.0;
+  }
+  let neighbourNormal = normalize(sampleValue.rgb * 2.0 - vec3f(1.0));
+  let normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
+  let neighbourDepth = clamp((sampleValue.a - 0.25) / 0.75, 0.0, 1.0);
+  let depthDelta = abs(centerDepth - neighbourDepth);
+  let normalEdge = smoothstep(0.022, 0.18, normalDelta);
+  let depthEdge = smoothstep(0.006, 0.030, depthDelta);
+  return max(normalEdge, depthEdge);
+}
+
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let sceneColor = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let center = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, fragmentInputs.vUV, 0.0);
+  var edge = 0.0;
+
+  if (center.a >= 0.12 && uniforms.outlineStrength > 0.001) {
+    let centerNormal = normalize(center.rgb * 2.0 - vec3f(1.0));
+    let centerDepth = clamp((center.a - 0.25) / 0.75, 0.0, 1.0);
+
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(uniforms.texelSize.x, 0.0), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, uniforms.texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(0.0, uniforms.texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + uniforms.texelSize, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - uniforms.texelSize, centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(uniforms.texelSize.x, -uniforms.texelSize.y), centerNormal, centerDepth));
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(-uniforms.texelSize.x, uniforms.texelSize.y), centerNormal, centerDepth));
+
+    let detailOffset = uniforms.texelSize * 1.38;
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(detailOffset.x, 0.0), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+    edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(0.0, detailOffset.y), centerNormal, centerDepth) * 0.72);
+  }
+
+  let inkAlpha = clamp(smoothstep(0.12, 0.62, edge) * uniforms.outlineStrength * 0.86, 0.0, 0.86);
+  let inkColor = vec3f(0.004, 0.005, 0.008);
+  fragmentOutputs.color = vec4f(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
+}
+`;
 
 class RoadHeadlightMaterialPlugin extends MaterialPluginBase {
   constructor(material, getState) {
@@ -353,10 +476,16 @@ export class LegacyVisualEffects {
     this.lensFlaresEnabled = true;
     this.outlinesEnabled = true;
     this.outlineMeshes = new Set();
-    this.outlineSelectionGroups = [];
-    this.outlineInnerSelectionMeshes = [];
-    this.vehicleOutlineLayer = null;
-    this.vehicleInnerOutlineLayer = null;
+    this.vehicleInkMeshes = [];
+    this.vehicleInkRenderTarget = null;
+    this.vehicleInkMaterial = null;
+    this.vehicleInkPostProcess = null;
+    this.vehicleInkPostProcessAttached = false;
+    this.vehicleInkShaderLanguage = null;
+    this.vehicleInkOriginalMaterials = new Map();
+    this.vehicleInkRenderPassCount = 0;
+    this.vehicleInkMaterialsRestored = false;
+    this.vehicleInkRestoreCount = 0;
     this.tailMaterial = null;
     this.sunEnabled = true;
     this.atmosphereEnabled = true;
@@ -431,8 +560,8 @@ export class LegacyVisualEffects {
     this.createPostProcessing();
     this.createSunRays();
     this.createLensFlares();
-    this.createVehicleOutlineLayer();
     this.createLampFlareAssets();
+    this.createVehicleInkPass();
     // Babylon's SpriteManager selects its native WGSL shader set when the
     // active engine is WebGPU. The lamp diffraction is rendered by these
     // camera-facing sprites, not a custom StandardMaterial or post-process.
