@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -130,10 +130,38 @@ assert.equal(calculateSuspensionTravel(.32),.32);
 assert.equal(calculateSuspensionTravel(.90),.55);
 assert.equal(calculateSuspensionTravel(Number.NaN),.55,
   "A missing contact must place the wheel at full droop, never at an arbitrary body offset.");
-assert.ok(calculatePitchStabilityTorque(.10,0)<0&&calculatePitchStabilityTorque(-.10,0)>0,
-  "The pitch stabilizer must always oppose the current body pitch.");
-assert.equal(calculatePitchStabilityTorque(.05,2),-24000,
-  "Pitch damping torque must remain bounded under a large angular impulse.");
+assert.equal(calculatePitchStabilityTorque(.30,0),0,
+  "A static uphill chassis angle must not be forced back toward world horizontal.");
+assert.equal(calculatePitchStabilityTorque(-.30,0),0,
+  "A static downhill chassis angle must not be forced back toward world horizontal.");
+assert.equal(calculatePitchStabilityTorque(.05,2),-9000,
+  "Pitch damping must oppose angular velocity without cancelling static road grade.");
+assert.equal(calculatePitchStabilityTorque(-.05,-2),9000,
+  "Pitch damping must oppose angular velocity in either direction.");
+const slopeAngle=Math.PI/6,tyreRadiusForSlope=.4,slopeAnchor={x:0,y:0,z:0};
+for(const direction of [-1,1]){
+  const suspensionDown={x:direction*Math.sin(slopeAngle),y:-Math.cos(slopeAngle),z:0};
+  const suspensionUp={x:-suspensionDown.x,y:-suspensionDown.y,z:0};
+  const wheelCenter={x:suspensionDown.x*.8,y:suspensionDown.y*.8,z:0};
+  const contactPoint={
+    x:wheelCenter.x-suspensionUp.x*tyreRadiusForSlope,
+    y:wheelCenter.y-suspensionUp.y*tyreRadiusForSlope,
+    z:0
+  };
+  const measured=calculateSuspensionLengthAlongAxis(
+    slopeAnchor,contactPoint,suspensionUp,tyreRadiusForSlope,suspensionDown
+  );
+  assert.ok(Math.abs(measured-.8)<1e-9,
+    "Suspension travel must remain correct on both uphill and downhill road grades.");
+  const tangentVelocity={x:Math.cos(slopeAngle)*.7,y:direction*Math.sin(slopeAngle)*.7,z:0};
+  assert.ok(Math.abs(calculateSuspensionVelocityAlongAxis(tangentVelocity,suspensionUp))<1e-9,
+    "Velocity along the road must not be mistaken for suspension compression.");
+  const damperVelocity=calculateSuspensionVelocityAlongAxis(
+    {x:suspensionUp.x*.2,y:suspensionUp.y*.2,z:0},suspensionUp
+  );
+  assert.ok(Math.abs(damperVelocity-.2)<1e-9,
+    "Damper velocity must be measured along the chassis suspension axis.");
+}
 const driveRampFirst=smoothDriveForce(0,8600,1/60);
 const driveRampSecond=smoothDriveForce(driveRampFirst,8600,1/60);
 const driveRampRelease=smoothDriveForce(driveRampSecond,0,1/60);
