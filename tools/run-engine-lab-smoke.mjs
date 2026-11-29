@@ -505,7 +505,10 @@ try {
   await page.waitForTimeout(220);
   await page.keyboard.up("s");
   handlingSamples.preCorner=await sampleVehicle();
+  await page.locator("#renderCanvas").evaluate(canvas=>{canvas.tabIndex=0;canvas.focus();});
   await page.keyboard.down("d");
+  await page.waitForFunction(()=>window.__DRIVELLA_LAB__?.vehicleSteer>.2,
+    null,{timeout:5000});
   await page.waitForTimeout(500);
   handlingSamples.corner=await sampleVehicle();
   await page.keyboard.down(" ");
