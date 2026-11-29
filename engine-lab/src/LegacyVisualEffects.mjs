@@ -1,6 +1,7 @@
 import {
   Color3,
   Color4,
+  Constants,
   DefaultRenderingPipeline,
   Effect,
   Engine,
@@ -23,6 +24,7 @@ import {
   SSRRenderingPipeline,
   SpotLight,
   StandardMaterial,
+  SelectionOutlineLayer,
   Texture,
   Vector3,
   VolumetricLightScatteringPostProcess
@@ -307,6 +309,7 @@ export class LegacyVisualEffects {
     this.lensFlaresEnabled = true;
     this.outlinesEnabled = true;
     this.outlineMeshes = new Set();
+    this.vehicleOutlineLayer = null;
     this.tailMaterial = null;
     this.sunEnabled = true;
     this.atmosphereEnabled = true;
@@ -381,6 +384,7 @@ export class LegacyVisualEffects {
     this.createPostProcessing();
     this.createSunRays();
     this.createLensFlares();
+    this.createVehicleOutlineLayer();
     this.createLampFlareAssets();
     // Babylon's SpriteManager selects its native WGSL shader set when the
     // active engine is WebGPU. The lamp diffraction is rendered by these
@@ -1344,14 +1348,37 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     }
   }
 
+  createVehicleOutlineLayer() {
+    try {
+      // A screen-space mask produces a consistent, crisp contour in pixels.
+      // Unlike mesh.renderOutline, its thickness does not depend on the
+      // Countach's per-triangle normals or the model's distance from camera.
+      this.vehicleOutlineLayer = new SelectionOutlineLayer(
+        "drivella-countach-selection-outline",
+        this.scene,
+        { outlineMethod: Constants.OUTLINELAYER_SAMPLING_OCTADIRECTIONAL }
+      );
+      this.vehicleOutlineLayer.outlineColor = Color3.Black();
+      this.vehicleOutlineLayer.outlineThickness = 5.0;
+      this.vehicleOutlineLayer.occlusionStrength = 1.0;
+      this.vehicleOutlineLayer.occlusionThreshold = 0.0001;
+    } catch (error) {
+      this.vehicleOutlineLayer = null;
+      this.recordError("vehicle screen-space outline", error);
+    }
+  }
+
   applyVehicleOutline(mesh) {
     if (!mesh || mesh.isDisposed?.()) return;
-    // Match the earlier DRIVELLA toon contour: a thin, near-black
-    // silhouette line around each body panel, including smooth surfaces.
-    mesh.renderOutline = this.outlinesEnabled;
     mesh.outlineColor = Color3.Black();
-    mesh.outlineWidth = 0.068;
+    // Keep the vertex-extruded renderer only as a defensive fallback for
+    // environments where the screen-space outline layer cannot initialize.
+    mesh.renderOutline = !this.vehicleOutlineLayer && this.outlinesEnabled;
+    mesh.outlineWidth = 0.14;
     this.outlineMeshes.add(mesh);
+    if (this.vehicleOutlineLayer && this.outlinesEnabled) {
+      this.vehicleOutlineLayer.addSelection(mesh);
+    }
   }
 
   syncHeadlampTransforms() {
@@ -1553,11 +1580,19 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         break;
       case "outlines":
         this.outlinesEnabled = value;
+        if (this.vehicleOutlineLayer) {
+          this.vehicleOutlineLayer.clearSelection();
+          if (value) {
+            for (const mesh of this.outlineMeshes) {
+              if (!mesh.isDisposed?.()) this.vehicleOutlineLayer.addSelection(mesh);
+            }
+          }
+        }
         for (const mesh of this.outlineMeshes) {
           if (!mesh.isDisposed?.()) {
-            mesh.renderOutline = value;
+            mesh.renderOutline = !this.vehicleOutlineLayer && value;
             mesh.outlineColor = Color3.Black();
-            mesh.outlineWidth = 0.068;
+            mesh.outlineWidth = 0.14;
           }
         }
         break;
@@ -1714,14 +1749,19 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowMeshCount: this.headlampGlowMeshes.length,
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
       vehicleOutlineMeshCount: this.outlineMeshes.size,
-      vehicleOutlineWidth: this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
-      vehicleOutlineColor: [...this.outlineMeshes].find((mesh) => mesh.outlineColor)?.outlineColor
-        ? [
-            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.r,
-            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.g,
-            [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.b
-          ]
-        : null,
+      vehicleOutlineLayerReady: Boolean(this.vehicleOutlineLayer),
+      vehicleOutlineWidth: this.vehicleOutlineLayer?.outlineThickness ?? this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
+      vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
+      vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
+      vehicleOutlineColor: this.vehicleOutlineLayer?.outlineColor
+        ? [this.vehicleOutlineLayer.outlineColor.r, this.vehicleOutlineLayer.outlineColor.g, this.vehicleOutlineLayer.outlineColor.b]
+        : [...this.outlineMeshes].find((mesh) => mesh.outlineColor)?.outlineColor
+          ? [
+              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.r,
+              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.g,
+              [...this.outlineMeshes].find((mesh) => mesh.outlineColor).outlineColor.b
+            ]
+          : null,
       vehicleOutlineEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.edgesRenderer?.isEnabled)).length,
       vehicleOutlineEdgeWidth: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesWidth ?? 0,
       vehicleOutlineEdgeColor: [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer)?.edgesRenderer?.edgesColor
@@ -1731,7 +1771,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             [...this.outlineMeshes].find((mesh) => mesh.edgesRenderer).edgesRenderer.edgesColor.b
           ]
         : null,
-      vehicleOutlineRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
+      vehicleOutlineRenderPassMeshCount: this.vehicleOutlineLayer
+        ? (this.outlinesEnabled ? this.outlineMeshes.size : 0)
+        : [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
       vehicleOutlineNonBlackEdgeMeshCount: [...this.outlineMeshes].filter((mesh) => {
         const color = mesh.edgesRenderer?.edgesColor;
         return color && (color.r > 0.01 || color.g > 0.01 || color.b > 0.01 || color.a < 0.99);
