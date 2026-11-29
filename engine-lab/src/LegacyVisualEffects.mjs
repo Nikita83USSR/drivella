@@ -688,6 +688,7 @@ export class LegacyVisualEffects {
     flareMaterial.disableLighting = true;
     const sourceTexture = this.lampFlareTexture;
     flareMaterial.diffuseTexture = sourceTexture;
+    flareMaterial.emissiveTexture = null;
     // One tinted diffuse/additive pass only. A second emissive copy and the
     // GlowLayer were washing amber/red optics toward white.
     flareMaterial.useAlphaFromDiffuseTexture = true;
