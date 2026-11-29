@@ -115,10 +115,11 @@ export function registerTunnelCorridors(tunnels) {
   for (const tunnel of tunnels) {
     for (const portal of [tunnel.start, tunnel.end]) {
       if (!portal || !Number.isFinite(portal.x) || !Number.isFinite(portal.z)) continue;
-      const minCellX = Math.floor((portal.x - TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
-      const maxCellX = Math.floor((portal.x + TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
-      const minCellZ = Math.floor((portal.z - TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
-      const maxCellZ = Math.floor((portal.z + TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const portalRenderRadius = TUNNEL_PORTAL_RENDER_CUT_RADIUS + TUNNEL_PORTAL_RENDER_CELL_MARGIN;
+      const minCellX = Math.floor((portal.x - portalRenderRadius) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const maxCellX = Math.floor((portal.x + portalRenderRadius) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const minCellZ = Math.floor((portal.z - portalRenderRadius) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const maxCellZ = Math.floor((portal.z + portalRenderRadius) / TUNNEL_CORRIDOR_CELL_SIZE);
       for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
         for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
           const key = `${cellX}:${cellZ}`;
