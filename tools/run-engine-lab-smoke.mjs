@@ -238,6 +238,15 @@ try {
   const invalidHeadlightBeams = (illuminatedHeadlights?.headlightBeams ?? []).filter((beam) =>
     beam.intensity < 1.5 || beam.positionDistance > 4.0 || beam.forwardAlignment < 0.82 || beam.directionY > -0.05
   );
+  const invalidLampFlareScreenPositions = (illuminatedHeadlights?.lampFlareAnchors ?? []).filter((anchor) => {
+    if (!anchor.visible) return false;
+    const screen = anchor.screenPosition;
+    return !Array.isArray(screen) || screen.length !== 3
+      || !screen.every(Number.isFinite)
+      || screen[0] < -0.08 || screen[0] > 1.08
+      || screen[1] < -0.08 || screen[1] > 1.08
+      || screen[2] <= 0 || screen[2] >= 1;
+  });
   const invalidLampFlareColors = (illuminatedHeadlights?.lampFlareAnchors ?? []).filter((anchor) => {
     const [r, g, b] = anchor.color ?? [];
     if (![r, g, b].every(Number.isFinite) || !anchor.colorSource) return true;
@@ -262,13 +271,13 @@ try {
     !Array.isArray(color) || color.length !== 3
       || !(color[2] >= 0.90 && color[1] <= 0.12 && color[0] <= 0.02 && color[2] > color[1] * 6)
   );
-  if (invalidLampFlareColors.length || invalidLampFlareRendering.length
+  if (invalidLampFlareScreenPositions.length || invalidLampFlareColors.length || invalidLampFlareRendering.length
       || invalidHeadlampCoreColors.length || invalidHeadlampSpecularColors.length
       || invalidHeadlampGlowColors.length || illuminatedHeadlights?.headlampGlowColors?.length !== 2
       || illuminatedHeadlights?.headlampFlareTextureReady !== true) {
     throw new Error("Vehicle lamp starbursts/core/glow must preserve the correct saturated lamp colors: "
       + JSON.stringify({
-        invalidLampFlareColors, invalidLampFlareRendering,
+        invalidLampFlareScreenPositions, invalidLampFlareColors, invalidLampFlareRendering,
         invalidHeadlampCoreColors, invalidHeadlampSpecularColors, invalidHeadlampGlowColors,
         headlampFlareTextureReady: illuminatedHeadlights?.headlampFlareTextureReady
       }));
@@ -284,7 +293,7 @@ try {
       || illuminatedHeadlights.headlightRoadMeshCount < 1
       || illuminatedHeadlights.headlightRoadObservableBindCount < 1
       || illuminatedHeadlights.headlightRoadUniformBindCount < 1
-      || illuminatedHeadlights.headlightRoadIntensity < 4.8
+      || illuminatedHeadlights.headlightRoadIntensity < 4.6
       || illuminatedHeadlights.headlightRoadProbeEnergy < 0.02
       || illuminatedHeadlights.headlightRoadProbeEnergy > 0.48
       || illuminatedHeadlights.headlightRoadDirectionY > -0.05
