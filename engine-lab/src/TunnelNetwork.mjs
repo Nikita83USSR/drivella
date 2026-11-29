@@ -57,10 +57,9 @@ function routeDistanceForIndices(samples, indices) {
 }
 
 /**
- * Find naturally overhung route sections. The route is sampled from the
- * existing grade-limited road profile; the height above it is measured against
- * the uncut terrain field. Water crossings are excluded so bridges remain
- * separate structures.
+ * Find naturally overhung route sections. Each accepted route range gets a
+ * continuous terrain/collision bore corridor, extended toward both portals.
+ * Water approaches are excluded so bridge structures remain separate.
  */
 export function detectTunnelSegments(roadSamples, options = {}) {
   if (!Array.isArray(roadSamples) || roadSamples.length < 8) {
@@ -266,6 +265,8 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
     indices: [],
     segmentCount: 0,
     openCutSegmentCount: 0,
+    liningSegmentCount: 0,
+    liningPanelCount: 0,
     portalCount: 0,
     ribCount: 0,
     lightSegments: 0,
@@ -283,10 +284,36 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
       if (!isSegmentInChunk(a, b, chunkX, chunkZ, chunkSize)) continue;
       includedTunnel = true;
 
-      // Keep these as open mountain cuts. The terrain is carved down to
-      // the grade-limited road profile, so continuous tunnel roof/side panels
-      // would be unnecessary and could create an enclosed or blocked passage.
-      // Only spaced structural ribs, portal frames and service lights remain.
+      // The mountain surface stays intact above this route. Build a continuous
+      // opaque arch liner inside the bore so the natural terrain reads as a
+      // real rock roof rather than an exposed underside of a heightfield.
+      const innerArchA = tunnelArch(a);
+      const innerArchB = tunnelArch(b);
+      for (let ring = 0; ring < innerArchA.length - 1; ring += 1) {
+        const shade = ring >= 4 && ring <= 11
+          ? TUNNEL_COLORS.lining
+          : TUNNEL_COLORS.liningShade;
+        addQuad(
+          geometry, origin,
+          innerArchA[ring], innerArchB[ring],
+          innerArchB[ring + 1], innerArchA[ring + 1],
+          shade
+        );
+        geometry.liningPanelCount += 1;
+      }
+      for (const side of [-1, 1]) {
+        const edgeIndex = side > 0 ? 0 : innerArchA.length - 1;
+        const wallA = tunnelSideBottom(a, side);
+        const wallB = tunnelSideBottom(b, side);
+        addQuad(
+          geometry, origin,
+          wallA, wallB,
+          innerArchB[edgeIndex], innerArchA[edgeIndex],
+          TUNNEL_COLORS.liningShade
+        );
+        geometry.liningPanelCount += 1;
+      }
+      geometry.liningSegmentCount += 1;
       geometry.openCutSegmentCount += 1;
 
       // Continuous cyan service strips sit just inside both shoulders.
