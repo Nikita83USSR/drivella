@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { SpatialChunkManager } from "../engine-lab/src/SpatialChunkManager.mjs";
-import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt } from "../engine-lab/src/TerrainField.mjs";
+import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt } from "../engine-lab/src/TerrainField.mjs";
 import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
-import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
+import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SHOULDER_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats, getNearestWaterFeature } from "../engine-lab/src/HydrologyField.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT, TUNNEL_ROOF_MARGIN, TUNNEL_VEHICLE_CLEARANCE, TUNNEL_PORTAL_MIN_COVER, TUNNEL_COLLISION_EXIT_CLEARANCE } from "../engine-lab/src/TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT, TUNNEL_ROOF_MARGIN, TUNNEL_VEHICLE_CLEARANCE, TUNNEL_PORTAL_MIN_COVER, TUNNEL_COLLISION_EXIT_CLEARANCE, TUNNEL_LINING_RADIUS, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "../engine-lab/src/TunnelNetwork.mjs";
 
 const disposed = [];
 const manager = new SpatialChunkManager({
@@ -186,6 +186,8 @@ let tunnelRibs = 0;
 let tunnelLightSegments = 0;
 let tunnelLiningSegments = 0;
 let tunnelLiningPanels = 0;
+let tunnelFloorSegments = 0;
+let tunnelFloorColliderTriangles = 0;
 let taperedBoreCount = 0;
 for (const tunnel of tunnels) {
   const sample = tunnel.path[Math.floor(tunnel.path.length / 2)];
@@ -251,9 +253,21 @@ for (const tunnel of tunnels) {
     `${tunnel.id} entrance must extend until natural terrain clears the vehicle envelope`);
   assert.equal(tunnel.endBoreStopReason, "vehicle-clearance",
     `${tunnel.id} exit must extend until natural terrain clears the vehicle envelope`);
-  assert.ok(tunnel.start.cover >= TUNNEL_PORTAL_MIN_COVER
-      && tunnel.end.cover >= TUNNEL_PORTAL_MIN_COVER,
+  assert.ok(tunnel.start.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001
+      && tunnel.end.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001,
     `${tunnel.id} both lined portals must retain a tapered but drivable opening`);
+  assert.ok(tunnel.start.portalBoundary && tunnel.end.portalBoundary,
+    `${tunnel.id} portal positions must be interpolated at the actual rock/air intersection`);
+  assert.ok(Math.abs(tunnel.start.cover - TUNNEL_PORTAL_MIN_COVER) < 0.001
+      && Math.abs(tunnel.end.cover - TUNNEL_PORTAL_MIN_COVER) < 0.001,
+    `${tunnel.id} both portal planes must be placed at the exact vehicle-clearance contour`);
+  assert.ok(tunnel.start.portalInterpolation >= 0 && tunnel.start.portalInterpolation <= 1
+      && tunnel.end.portalInterpolation >= 0 && tunnel.end.portalInterpolation <= 1,
+    `${tunnel.id} interpolated portal fractions must remain bounded`);
+  assert.equal(terrainRenderIncludesCellAt(tunnel.start.x, tunnel.start.z), false,
+    `${tunnel.id} entrance terrain must be cut away at the visible portal`);
+  assert.equal(terrainRenderIncludesCellAt(tunnel.end.x, tunnel.end.z), false,
+    `${tunnel.id} exit terrain must be cut away at the visible portal`);
   assert.equal(tunnel.startCollisionStopReason, "vehicle-clearance",
     `${tunnel.id} entrance collision gap must continue until terrain is safe for the vehicle`);
   assert.equal(tunnel.endCollisionStopReason, "vehicle-clearance",
@@ -311,9 +325,29 @@ for (const tunnel of tunnels) {
 for (const key of roadStats.chunkKeys) {
   const [x, z] = key.split(":").map(Number);
   const y = terrainChunkLayer(x, z, 128);
-  const geometry = buildTunnelChunkGeometry(tunnels, x, y, z, 128);
+  const geometry = buildTunnelChunkGeometry(tunnels, x, y, z, 128, {
+    roadHalfWidth: ROAD_HALF_WIDTH,
+    roadShoulderWidth: ROAD_SHOULDER_WIDTH,
+    floorSupportHalfWidth: TUNNEL_FLOOR_SUPPORT_HALF_WIDTH
+  });
   assert.ok(geometry.positions.every(Number.isFinite), `tunnel chunk ${key} contains invalid vertices`);
   assert.equal(geometry.indices.length % 3, 0, `tunnel chunk ${key} has incomplete triangles`);
+  assert.ok(geometry.floorGeometry.positions.length > 0,
+    `tunnel chunk ${key} must build visible shoulder aprons`);
+  assert.ok(geometry.floorGeometry.indices.length > 0
+      && geometry.floorGeometry.indices.length % 3 === 0,
+    `tunnel chunk ${key} must build valid floor apron triangles`);
+  assert.ok(geometry.collisionGeometry.positions.length > 0
+      && geometry.collisionGeometry.indices.length > geometry.floorGeometry.indices.length
+      && geometry.collisionGeometry.indices.length % 3 === 0,
+    `tunnel chunk ${key} must build an open-ended physical tunnel shell with roof, walls and support floor`);
+  assert.ok(geometry.floorGeometry.positions.every(Number.isFinite)
+      && geometry.collisionGeometry.positions.every(Number.isFinite),
+    `tunnel chunk ${key} floor/shell geometry contains invalid vertices`);
+  assert.equal(geometry.roadOuterHalfWidth, ROAD_HALF_WIDTH + ROAD_SHOULDER_WIDTH);
+  assert.ok(geometry.floorVisibleHalfWidth > geometry.roadOuterHalfWidth,
+    `tunnel chunk ${key} apron must begin outside the shoulder edge`);
+  assert.equal(geometry.floorSupportHalfWidth, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH);
   if (geometry.indices.length) tunnelChunks += 1;
   tunnelSegments += geometry.segmentCount;
   boreSegments += geometry.boreSegmentCount;
@@ -322,6 +356,8 @@ for (const key of roadStats.chunkKeys) {
   tunnelLightSegments += geometry.lightSegments;
   tunnelLiningSegments += geometry.liningSegmentCount;
   tunnelLiningPanels += geometry.liningPanelCount;
+  tunnelFloorSegments += geometry.floorGeometry.segmentCount;
+  tunnelFloorColliderTriangles += geometry.collisionGeometry.indices.length / 3;
 }
 assert.ok(tunnelChunks >= 1, "tunnel bores must be generated in streamed world chunks");
 assert.ok(tunnelSegments > 0, "mountain bores must cover the detected overhung road sections");
@@ -333,11 +369,16 @@ assert.equal(tunnelLiningSegments, tunnelSegments,
   "every tunnel segment must have continuous visual arch lining and side walls");
 assert.ok(tunnelLiningPanels > tunnelLiningSegments * 10,
   "the bore must include a continuous roof and both side-wall panels between portals");
+assert.ok(tunnelFloorSegments >= tunnelLiningSegments * 2,
+  "every tunnel segment must add two walkable shoulder apron strips");
+assert.ok(tunnelFloorColliderTriangles > tunnelFloorSegments * 2,
+  "the open-ended tunnel collision shell must contain the roof, sidewalls and apron support");
 assert.ok(taperedBoreCount > 0,
   "the route should exercise gradual arch tapering where mountain cover decreases progressively");
 console.log("MOUNTAIN BORE TEST PASS", JSON.stringify({
   tunnelChunks, tunnelSegments, boreSegments, taperedBoreCount, tunnelPortals, tunnelRibs,
-  tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels
+  tunnelLightSegments, tunnelLiningSegments, tunnelLiningPanels,
+  tunnelFloorSegments, tunnelFloorColliderTriangles
 }));
 
 const bridgeClassification = classifyRoadHydrologyCrossings(roadSamplesA);
