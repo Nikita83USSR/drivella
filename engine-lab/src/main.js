@@ -22,7 +22,7 @@ import { neonizeGeometryColors } from "./NeonPalette.mjs";
 import { LegacyVisualEffects } from "./LegacyVisualEffects.mjs";
 import { VehicleController } from "./VehicleController.mjs";
 import { SpatialChunkManager } from "./SpatialChunkManager.mjs";
-import { registerTunnelCorridors, terrainChunkLayer, terrainHeight, terrainMoisture } from "./TerrainField.mjs";
+import { registerTunnelCorridors, terrainChunkLayer, terrainCollisionIncludesCellAt, terrainHeight, terrainMoisture } from "./TerrainField.mjs";
 import { generateBiomePlacements } from "./BiomeField.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats } from "./HydrologyField.mjs";
 import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, nearestRoadSurfaceInfo } from "./RoadNetwork.mjs";
@@ -152,6 +152,7 @@ function createTerrainChunk(scene, chunkX, chunkY, chunkZ, chunkSize, material) 
   const step = chunkSize / segments;
   const positions = [];
   const indices = [];
+  const collisionIndices = [];
   const normals = [];
   const colors = [];
   const uvs = [];
@@ -175,6 +176,15 @@ function createTerrainChunk(scene, chunkX, chunkY, chunkZ, chunkSize, material) 
       const c = a + segments + 1;
       const d = c + 1;
       indices.push(a, c, b, b, c, d);
+
+      // The render mesh retains the full mountain roof. The parallel static
+      // collider omits complete 4 m cells inside the registered tunnel bore,
+      // leaving the road and lined tunnel interior free of terrain collisions.
+      const cellWorldX = chunkX * chunkSize - half + (ix + 0.5) * step;
+      const cellWorldZ = chunkZ * chunkSize - half + (iz + 0.5) * step;
+      if (terrainCollisionIncludesCellAt(cellWorldX, cellWorldZ)) {
+        collisionIndices.push(a, c, b, b, c, d);
+      }
     }
   }
 
@@ -208,7 +218,19 @@ function createTerrainChunk(scene, chunkX, chunkY, chunkZ, chunkSize, material) 
   terrain.isPickable = false;
   terrain.material = material;
   terrain.metadata = { spatialChunk: true, chunkX, chunkY, chunkZ };
-  return terrain;
+
+  const collisionMesh = new Mesh(`terrain-collider-${chunkX}-${chunkY}-${chunkZ}`, scene);
+  const collisionData = new VertexData();
+  collisionData.positions = positions;
+  collisionData.indices = collisionIndices;
+  collisionData.applyToMesh(collisionMesh, true);
+  collisionMesh.position.set(chunkX * chunkSize, chunkY * chunkSize, chunkZ * chunkSize);
+  collisionMesh.isVisible = false;
+  collisionMesh.visibility = 0;
+  collisionMesh.isPickable = false;
+  collisionMesh.metadata = { spatialChunk: true, terrainCollider: true, chunkX, chunkY, chunkZ };
+
+  return { terrainMesh: terrain, collisionMesh };
 }
 
 function pushGridQuad(geometry, origin, a, b, c, d) {
@@ -688,10 +710,12 @@ function createEnvironment(scene) {
     radius: worldRadius,
     maxActiveChunks: 512,
     onCreate: (chunk) => {
-      const payload = { terrainMesh: null, terrainGrid: null, biome: null, roadMesh: null, roadMarkingMesh: null, roadCurbMeshes: [], roadFurnitureMesh: null, roadFurnitureStats: null, tunnelMesh: null, tunnelGeometryStats: null, waterMesh: null, shoreMesh: null, hydrologyStats: null };
+      const payload = { terrainMesh: null, terrainCollisionMesh: null, terrainGrid: null, biome: null, roadMesh: null, roadMarkingMesh: null, roadCurbMeshes: [], roadFurnitureMesh: null, roadFurnitureStats: null, tunnelMesh: null, tunnelGeometryStats: null, waterMesh: null, shoreMesh: null, hydrologyStats: null };
       if (chunk.y === terrainChunkLayer(chunk.x, chunk.z, 128)) {
-        const mesh = createTerrainChunk(scene, chunk.x, chunk.y, chunk.z, 128, terrainMaterial);
+        const terrainChunk = createTerrainChunk(scene, chunk.x, chunk.y, chunk.z, 128, terrainMaterial);
+        const mesh = terrainChunk.terrainMesh;
         payload.terrainMesh = mesh;
+        payload.terrainCollisionMesh = terrainChunk.collisionMesh;
         terrainMeshes.set(chunk.key, mesh);
         const terrainGrid = createTerrainGridChunk(scene, chunk.x, chunk.y, chunk.z, 128, terrainGridMinorMaterial, terrainGridMajorMaterial, roadGridMask);
         payload.terrainGrid = terrainGrid;
@@ -802,7 +826,7 @@ function createEnvironment(scene) {
           rockBodies.set(chunk.key, rockBody);
         }
         if (scene.getPhysicsEngine()) {
-          const body = addPhysicalProbe(scene, mesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
+          const body = addPhysicalProbe(scene, payload.terrainCollisionMesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
           terrainBodies.set(chunk.key, body);
         }
       }
@@ -878,6 +902,7 @@ function createEnvironment(scene) {
         payload.biome.rockMesh?.dispose();
         biomeMeshes.delete(chunk.key);
       }
+      if (payload?.terrainCollisionMesh) payload.terrainCollisionMesh.dispose();
       if (payload?.terrainMesh) {
         payload.terrainMesh.dispose();
         terrainMeshes.delete(chunk.key);
