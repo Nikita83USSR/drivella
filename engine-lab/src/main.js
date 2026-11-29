@@ -26,7 +26,7 @@ import { registerTunnelCorridors, terrainChunkLayer, terrainCollisionIncludesCel
 import { generateBiomePlacements } from "./BiomeField.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats } from "./HydrologyField.mjs";
 import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, nearestRoadSurfaceInfo, ROAD_HALF_WIDTH, ROAD_SHOULDER_WIDTH } from "./RoadNetwork.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats } from "./TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
 
@@ -850,7 +850,7 @@ function createEnvironment(scene) {
           {
             roadHalfWidth: ROAD_HALF_WIDTH,
             roadShoulderWidth: ROAD_SHOULDER_WIDTH,
-            floorSupportHalfWidth: 12.2
+            floorSupportHalfWidth: TUNNEL_FLOOR_SUPPORT_HALF_WIDTH
           }
         );
         payload.tunnelGeometryStats = {
