@@ -309,6 +309,7 @@ export class LegacyVisualEffects {
     this.lensFlaresEnabled = true;
     this.outlinesEnabled = true;
     this.outlineMeshes = new Set();
+    this.outlineSelectionGroups = [];
     this.vehicleOutlineLayer = null;
     this.tailMaterial = null;
     this.sunEnabled = true;
@@ -1256,9 +1257,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     this.vehicle = vehicle;
     try {
       this.registerShadowReceiver(vehicle.chassis);
+      const bodyOutlineGroup = [];
       for (const mesh of vehicle.bodyRoot?.getChildMeshes?.() ?? []) {
         this.registerShadowReceiver(mesh);
         this.applyVehicleOutline(mesh);
+        bodyOutlineGroup.push(mesh);
         if (mesh.metadata?.headlightOptic && mesh.metadata.headlightPart === "projector-core") {
           this.headlampGlowMeshes.push(mesh);
           this.headlampProjectorMeshes.set(mesh.metadata.headlightSide === "L" ? -1 : 1, mesh);
@@ -1267,11 +1270,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           this.tailLampMesh = mesh;
         }
       }
+      this.addVehicleOutlineGroup(bodyOutlineGroup);
       for (const pivot of vehicle.wheelPivots?.values?.() ?? []) {
-        for (const mesh of pivot.getChildMeshes?.() ?? []) {
+        const wheelOutlineGroup = pivot.getChildMeshes?.() ?? [];
+        for (const mesh of wheelOutlineGroup) {
           this.registerShadowReceiver(mesh);
           this.applyVehicleOutline(mesh);
         }
+        this.addVehicleOutlineGroup(wheelOutlineGroup);
       }
 
       // Register both projector spots before the decorative underbody points.
@@ -1376,8 +1382,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     mesh.renderOutline = !this.vehicleOutlineLayer && this.outlinesEnabled;
     mesh.outlineWidth = 0.14;
     this.outlineMeshes.add(mesh);
+  }
+
+  addVehicleOutlineGroup(meshes) {
+    const group = [...new Set(meshes)].filter((mesh) => mesh && !mesh.isDisposed?.());
+    if (!group.length) return;
+    this.outlineSelectionGroups.push(group);
     if (this.vehicleOutlineLayer && this.outlinesEnabled) {
-      this.vehicleOutlineLayer.addSelection(mesh);
+      this.vehicleOutlineLayer.addSelection(group.length === 1 ? group[0] : group);
     }
   }
 
@@ -1583,8 +1595,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (this.vehicleOutlineLayer) {
           this.vehicleOutlineLayer.clearSelection();
           if (value) {
-            for (const mesh of this.outlineMeshes) {
-              if (!mesh.isDisposed?.()) this.vehicleOutlineLayer.addSelection(mesh);
+            for (const group of this.outlineSelectionGroups) {
+              const visibleGroup = group.filter((mesh) => !mesh.isDisposed?.());
+              if (visibleGroup.length) this.vehicleOutlineLayer.addSelection(visibleGroup.length === 1 ? visibleGroup[0] : visibleGroup);
             }
           }
         }
@@ -1749,6 +1762,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       headlampGlowMeshCount: this.headlampGlowMeshes.length,
       headlampGlowActiveCount: this.headlampGlowMeshes.filter((mesh) => Boolean(mesh.metadata?.neonGlowColor)).length,
       vehicleOutlineMeshCount: this.outlineMeshes.size,
+      vehicleOutlineGroupCount: this.outlineSelectionGroups.length,
       vehicleOutlineLayerReady: Boolean(this.vehicleOutlineLayer),
       vehicleOutlineWidth: this.vehicleOutlineLayer?.outlineThickness ?? this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
       vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
