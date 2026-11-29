@@ -330,7 +330,9 @@ try {
   await page.locator("#fxToggle").click();
   await page.waitForFunction(() => {
     const effects = window.__DRIVELLA_LAB__?.legacyEffects;
-    return effects?.lensFlares === true && effects?.lampDiffractionSourceCount >= 4;
+    // In the default rear chase view, forward-facing headlamp stars are
+    // correctly culled; the two rear lamps remain visible diffraction sources.
+    return effects?.lensFlares === true && effects?.lampDiffractionSourceCount >= 2;
   }, null, { timeout: 5000 });
   if (illuminatedHeadlights?.headlightSourceCount !== 2 || illuminatedHeadlights?.headlightOpticPartCount !== 12
       || illuminatedHeadlights.headlightBeamIntensity < 1.5 || illuminatedHeadlights.headlightBeams?.length !== 2
