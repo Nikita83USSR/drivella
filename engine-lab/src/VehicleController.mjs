@@ -535,9 +535,10 @@ export class VehicleController{
    const suspensionVelocity=reacquiring?0:calculateSuspensionTravelVelocity(suspensionLength,previousLength,dt);
    suspensionState.filteredLength=suspensionLength;suspensionState.missSteps=0;
    const travel=calculateSuspensionTravel(suspensionLength),compression=clamp(P.rest-travel,-P.maxComp,P.maxComp);
-   // The damper measures vertical velocity at the chassis-side suspension mount,
-   // not at the road contact patch. Applying the spring at the mount keeps the
-   // force path inside the suspension instead of injecting an artificial lever.
+   // The spring force acts through the chassis-side mount, keeping its force path
+   // inside the suspension rather than injecting an artificial tyre-contact lever.
+   // Damper velocity is derived from filtered relative wheel travel above, so it
+   // also captures a road bump moving beneath the tyre.
    const anchorLever=anchor.subtract(position);
    const anchorVelocity=velocity.add(Vector3.Cross(angular,anchorLever));
    const suspensionLoad=calculateSuspensionLoad(compression,suspensionVelocity,Math.max(0,P.min-suspensionLength));
