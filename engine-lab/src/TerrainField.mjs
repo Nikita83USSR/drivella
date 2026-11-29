@@ -88,9 +88,15 @@ const TUNNEL_CORRIDOR_CELL_SIZE = 32;
 const TUNNEL_CORRIDOR_RADIUS = 22;
 // The terrain render mesh remains intact as the mountain roof. Only the
 // separate Havok terrain collider omits cells inside this bore safety radius.
-export const TUNNEL_COLLISION_CLEAR_RADIUS = 18.5;
+export const TUNNEL_COLLISION_CLEAR_RADIUS = 9.35;
+// Portal windows are cut from the visible heightfield surface. The actual
+// tunnel ceiling remains the dark, lined bore below; the rest of the mountain
+// roof is kept intact and is hidden from the inside by front-face culling.
+export const TUNNEL_PORTAL_RENDER_CUT_RADIUS = 12.0;
 let tunnelCorridorBuckets = new Map();
 let tunnelCorridorCount = 0;
+let tunnelPortalOpeningBuckets = new Map();
+let tunnelPortalOpeningCount = 0;
 
 function tunnelCellKey(x, z) {
   return `${Math.floor(x / TUNNEL_CORRIDOR_CELL_SIZE)}:${Math.floor(z / TUNNEL_CORRIDOR_CELL_SIZE)}`;
@@ -99,9 +105,27 @@ function tunnelCellKey(x, z) {
 export function registerTunnelCorridors(tunnels) {
   if (!Array.isArray(tunnels)) throw new TypeError("Tunnel corridor registration requires an array.");
   const buckets = new Map();
+  const portalBuckets = new Map();
   let segmentCount = 0;
+  let portalCount = 0;
 
   for (const tunnel of tunnels) {
+    for (const portal of [tunnel.start, tunnel.end]) {
+      if (!portal || !Number.isFinite(portal.x) || !Number.isFinite(portal.z)) continue;
+      const minCellX = Math.floor((portal.x - TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const maxCellX = Math.floor((portal.x + TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const minCellZ = Math.floor((portal.z - TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
+      const maxCellZ = Math.floor((portal.z + TUNNEL_PORTAL_RENDER_CUT_RADIUS) / TUNNEL_CORRIDOR_CELL_SIZE);
+      for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+        for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
+          const key = `${cellX}:${cellZ}`;
+          if (!portalBuckets.has(key)) portalBuckets.set(key, []);
+          portalBuckets.get(key).push(portal);
+        }
+      }
+      portalCount += 1;
+    }
+
     const corridorPath = Array.isArray(tunnel.cutPath) ? tunnel.cutPath : tunnel.path;
     if (!Array.isArray(corridorPath) || corridorPath.length < 2) continue;
     for (let index = 0; index < corridorPath.length - 1; index += 1) {
@@ -125,7 +149,27 @@ export function registerTunnelCorridors(tunnels) {
 
   tunnelCorridorBuckets = buckets;
   tunnelCorridorCount = segmentCount;
-  return { tunnelCount: tunnels.length, segmentCount, cellCount: buckets.size };
+  tunnelPortalOpeningBuckets = portalBuckets;
+  tunnelPortalOpeningCount = portalCount;
+  return {
+    tunnelCount: tunnels.length,
+    segmentCount,
+    cellCount: buckets.size,
+    portalOpeningCount: portalCount,
+    portalOpeningCellCount: portalBuckets.size
+  };
+}
+
+export function terrainRenderIncludesCellAt(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    throw new TypeError("Terrain render query expects finite world coordinates.");
+  }
+  if (!tunnelPortalOpeningCount) return true;
+  const portals = tunnelPortalOpeningBuckets.get(tunnelCellKey(x, z));
+  if (!portals) return true;
+  return !portals.some((portal) =>
+    Math.hypot(x - portal.x, z - portal.z) <= TUNNEL_PORTAL_RENDER_CUT_RADIUS
+  );
 }
 
 export function isInsideTunnelCorridor(x, z, radius = TUNNEL_CORRIDOR_RADIUS) {
