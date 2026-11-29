@@ -41,6 +41,7 @@ export function calculateSuspensionLoad(compression,suspensionVelocity,bumpCompr
 export function calculatePitchStabilityTorque(_pitchAngle,pitchRate){
  // Preserve static road grade; damp only oscillatory pitch velocity.
  const rate=Number.isFinite(pitchRate)?pitchRate:0;
+ if(rate===0)return 0;
  return clamp(-rate*P.pitchDamping,-P.maxPitchTorque,P.maxPitchTorque);
 }
 export function smoothDriveForce(current,target,dt,response=P.driveResponse){
