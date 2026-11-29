@@ -207,10 +207,9 @@ try {
         && effects?.lampFlareTargetCount === 10
         && effects?.tailLampMeshCount === 1
         && effects?.roadSampleCount > 100
-        && effects?.vehicleOutlineEdgeMeshCount >= 20
-        && effects?.vehicleOutlineEdgeWidth >= 3
-        && effects?.vehicleOutlineRenderPassMeshCount === 0
-        && effects?.vehicleOutlineNonBlackEdgeMeshCount === 0
+        && effects?.vehicleOutlineEdgeMeshCount === 0
+        && effects?.vehicleOutlineRenderPassMeshCount >= 20
+        && effects?.vehicleOutlineColor?.every((channel) => channel <= 0.01) === true
         && effects?.glassDiffuseColor?.every((channel) => channel <= 0.04)
         && (effects?.tailLampEmissive?.[0] ?? 0) > 0.3;
     }, null, { timeout: 12000 });
@@ -333,11 +332,9 @@ try {
        || illuminatedHeadlights.lampFlareTargetCount !== 10
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
-      || illuminatedHeadlights.vehicleOutlineEdgeMeshCount < 20
-      || illuminatedHeadlights.vehicleOutlineEdgeWidth < 3
-      || illuminatedHeadlights.vehicleOutlineEdgeColor?.some((channel) => channel > 0.01)
-       || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount !== 0
-       || illuminatedHeadlights.vehicleOutlineNonBlackEdgeMeshCount !== 0
+       || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 0
+       || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 20
+       || !illuminatedHeadlights.vehicleOutlineColor?.every((channel) => channel <= 0.01)
       || !illuminatedHeadlights.headlightRoadPluginGlslCompatible
       || !illuminatedHeadlights.headlightRoadPluginWgslCompatible
       || !illuminatedHeadlights.glassDiffuseColor?.every((channel) => channel <= 0.04)
