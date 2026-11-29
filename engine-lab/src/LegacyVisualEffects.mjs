@@ -1350,7 +1350,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // silhouette line around each body panel, including smooth surfaces.
     mesh.renderOutline = this.outlinesEnabled;
     mesh.outlineColor = Color3.Black();
-    mesh.outlineWidth = 0.020;
+    mesh.outlineWidth = 0.068;
     this.outlineMeshes.add(mesh);
   }
 
@@ -1557,7 +1557,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           if (!mesh.isDisposed?.()) {
             mesh.renderOutline = value;
             mesh.outlineColor = Color3.Black();
-            mesh.outlineWidth = 0.020;
+            mesh.outlineWidth = 0.068;
           }
         }
         break;
