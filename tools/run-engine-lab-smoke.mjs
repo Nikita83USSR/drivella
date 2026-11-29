@@ -183,7 +183,7 @@ try {
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("headlamp-"))
           .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached) === true
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("fog-"))
-          .every((anchor) => !anchor.visible && anchor.intensity === 0 && anchor.textureAttached) === true
+          .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached) === true
         && effects?.lampFlareTargetCount === 10
         && effects?.tailLampMeshCount === 1
         && effects?.roadSampleCount > 100
