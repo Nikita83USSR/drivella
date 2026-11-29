@@ -4,6 +4,7 @@ import {
   DefaultRenderingPipeline,
   Effect,
   Engine,
+  ShaderStore,
   MaterialPluginBase,
   ShaderLanguage,
   DynamicTexture,
@@ -688,7 +689,7 @@ export class LegacyVisualEffects {
         "tailLampLeft", "tailLampRight"
       ];
       const colorNames = sourceNames.map((name) => name + "Tint");
-      Effect.ShadersStore[this.lampDiffractionShaderName + "PixelShader"] = `
+      const glslDiffractionShader = `
 precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
@@ -742,6 +743,71 @@ void main(void) {
   gl_FragColor = vec4(sceneColor.rgb + flare, sceneColor.a);
 }`;
 
+      const wgslDiffractionShader = `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform screenAspect: f32;
+uniform opticsEnabled: f32;
+${sourceNames.map((name) => "uniform " + name + ": vec4f;").join("\\n")}
+${colorNames.map((name) => "uniform " + name + ": vec3f;").join("\\n")}
+
+fn rayProfile(p: vec2f, direction: vec2f, lengthFactor: f32, widthFactor: f32) -> f32 {
+  let perpendicular = vec2f(-direction.y, direction.x);
+  let along = abs(dot(p, direction) / max(lengthFactor, 0.001));
+  let across = abs(dot(p, perpendicular));
+  let rayLength = 1.0 - smoothstep(0.48, 1.0, along);
+  let rayWidth = 1.0 - smoothstep(widthFactor * 0.42, widthFactor * 1.35, across);
+  return rayLength * rayWidth;
+}
+
+fn lampDiffraction(uv: vec2f, source: vec4f, tint: vec3f) -> vec3f {
+  if (source.w <= 0.001) {
+    return vec3f(0.0, 0.0, 0.0);
+  }
+  let p = vec2f((uv.x - source.x) * uniforms.screenAspect, uv.y - source.y) / max(source.z, 0.0001);
+  let d = length(p);
+  let core = 0.38 * exp(-d * d * 22.0);
+  let inner = 0.13 * exp(-d * d * 5.2);
+  let aura = 0.105 * exp(-d * d * 1.22);
+  let rays = rayProfile(p, vec2f(1.0, 0.0), 2.25, 0.095) * 0.22
+           + rayProfile(p, vec2f(0.0, 1.0), 1.28, 0.078) * 0.19
+           + rayProfile(p, vec2f(0.7071068, 0.7071068), 0.92, 0.070) * 0.115
+           + rayProfile(p, vec2f(-0.7071068, 0.7071068), 0.92, 0.070) * 0.115;
+  return tint * (core + inner + aura + rays) * source.w;
+}
+
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let sceneColor = textureSample(textureSampler, textureSamplerSampler, input.vUV);
+  if (uniforms.opticsEnabled < 0.5) {
+    fragmentOutputs.color = sceneColor;
+    return fragmentOutputs;
+  }
+  let flare =
+      lampDiffraction(input.vUV, uniforms.headlampLeft, uniforms.headlampLeftTint)
+    + lampDiffraction(input.vUV, uniforms.headlampRight, uniforms.headlampRightTint)
+    + lampDiffraction(input.vUV, uniforms.fogLampLeft, uniforms.fogLampLeftTint)
+    + lampDiffraction(input.vUV, uniforms.fogLampRight, uniforms.fogLampRightTint)
+    + lampDiffraction(input.vUV, uniforms.frontSignalLeft, uniforms.frontSignalLeftTint)
+    + lampDiffraction(input.vUV, uniforms.frontSignalRight, uniforms.frontSignalRightTint)
+    + lampDiffraction(input.vUV, uniforms.rearSignalLeft, uniforms.rearSignalLeftTint)
+    + lampDiffraction(input.vUV, uniforms.rearSignalRight, uniforms.rearSignalRightTint)
+    + lampDiffraction(input.vUV, uniforms.tailLampLeft, uniforms.tailLampLeftTint)
+    + lampDiffraction(input.vUV, uniforms.tailLampRight, uniforms.tailLampRightTint);
+  fragmentOutputs.color = vec4f(sceneColor.rgb + flare, sceneColor.a);
+  return fragmentOutputs;
+}`;
+
+      const useWebGPU = Boolean(this.engine.isWebGPU);
+      const shaderLanguage = useWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
+      if (useWebGPU) {
+        ShaderStore.ShadersStoreWGSL[this.lampDiffractionShaderName + "PixelShader"] = wgslDiffractionShader;
+      } else {
+        Effect.ShadersStore[this.lampDiffractionShaderName + "PixelShader"] = glslDiffractionShader;
+      }
+      this.lampDiffractionShaderLanguage = useWebGPU ? "WGSL" : "GLSL";
+
       this.lampDiffractionPostProcess = new PostProcess(
         "drivella-screen-space-lamp-diffraction",
         this.lampDiffractionShaderName,
@@ -758,7 +824,7 @@ void main(void) {
         undefined,
         false,
         undefined,
-        ShaderLanguage.GLSL
+        shaderLanguage
       );
       this.lampDiffractionPostProcess.onApply = (effect) => {
         const width = Math.max(1, this.engine.getRenderWidth(true));
@@ -1613,6 +1679,7 @@ void main(void) {
       lampFlareSourceCount: this.lampFlareSourceCount,
       lampDiffractionPostProcessReady: Boolean(this.lampDiffractionPostProcess),
       lampDiffractionShaderReady: Boolean(this.lampDiffractionPostProcess?.getEffect?.()?.isReady?.()),
+      lampDiffractionShaderLanguage: this.lampDiffractionShaderLanguage ?? "unavailable",
       lampDiffractionSourceCount: this.lampDiffractionSourceCount,
       lampDiffractionSourceTargetCount: this.lampDiffractionSourceTargetCount,
       lampFlareTargetCount: this.lampFlareTargetCount,
