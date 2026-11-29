@@ -148,6 +148,15 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     const path = indices.map((index) => samples[index]);
     const start = path[0];
     const end = path[path.length - 1];
+    // Carry the terrain excavation six route samples (~19 m) beyond each
+    // portal. Keep this cut path separate so visual portal/rib geometry still
+    // begins and ends at the actual naturally overhung section.
+    const cutExtensionSamples = 6;
+    const cutPath = [];
+    for (let offset = -cutExtensionSamples; offset < indices.length + cutExtensionSamples; offset += 1) {
+      const routeIndex = (indices[0] + offset + samples.length) % samples.length;
+      cutPath.push(samples[routeIndex]);
+    }
     const id = `tunnel-${tunnels.length + 1}`;
     tunnels.push({
       id,
@@ -160,6 +169,7 @@ export function detectTunnelSegments(roadSamples, options = {}) {
       sampleCount: path.length,
       minHeadroom: TUNNEL_CLEAR_HEIGHT,
       path: Object.freeze(path),
+      cutPath: Object.freeze(cutPath),
       start,
       end,
       chunkKeys: Object.freeze([...new Set(path.slice(0, -1).map((point, index) => {
