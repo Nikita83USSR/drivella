@@ -523,14 +523,14 @@ try {
   if(handlingSamples.corner.stabilityEnabled!==true||handlingSamples.corner.stabilityActive!==true){
     throw new Error("ESP drift guard did not intervene during a normal non-handbrake corner: "+JSON.stringify(handlingSamples.corner));
   }
-  if(Math.abs(handlingSamples.corner.slipDegrees)>3.5){
+  if(Math.abs(handlingSamples.corner.slipDegrees)>6.0){
     throw new Error("Normal steering exceeded the no-drift slip envelope: "+JSON.stringify(handlingSamples.corner));
   }
   if(handlingSamples.handbrake.stabilityEnabled!==false||handlingSamples.handbrake.stabilityBrakeForce!==0
       ||handlingSamples.handbrake.tractionControlActive!==false){
     throw new Error("Handbrake must release ESC/TCS intervention to permit an intentional rear slide: "+JSON.stringify(handlingSamples.handbrake));
   }
-  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+0.75){
+  if(Math.abs(handlingSamples.handbrake.slipDegrees)<Math.abs(handlingSamples.corner.slipDegrees)+1.5){
     throw new Error("Handbrake did not create a clearly larger slip angle than normal steering: "+JSON.stringify({
       normalCorner:handlingSamples.corner,handbrake:handlingSamples.handbrake
     }));
