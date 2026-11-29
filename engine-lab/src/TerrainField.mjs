@@ -267,14 +267,12 @@ export function terrainHeight(x, z) {
   const nearest = nearestMainRouteSegment(x, z);
   if (!nearest || nearest.distance >= ROAD_PROFILE_BLEND_RADIUS) return rawHeight;
 
-  // Keep river/lake channels open beneath raised road decks. The road surface
-  // uses roadProfileHeightAt; the terrain itself is not replaced by an earth
-  // embankment inside a water crossing corridor.
-  // Tunnel interiors retain the uncut mountain surface as their roof. The
-  // tunnel liner is built separately below it, while the ordinary road
-  // earthwork corridor is deliberately not flattened through this segment.
-  if (isInsideTunnelCorridor(x, z)) return rawHeight;
-
+  // Cut detected overhung mountain sections into open-air road passes.
+  // The road centre and shoulders follow the grade-limited route profile;
+  // the existing smooth blend out to ROAD_PROFILE_BLEND_RADIUS forms natural
+  // cut slopes while leaving the surrounding mountain terrain untouched.
+  // River/lake channels remain excluded because raised decks must stay above
+  // the water surface rather than being buried in an earth embankment.
   const water = getNearestWaterFeature(x, z, ROAD_PROFILE_BLEND_RADIUS + 0.2);
   if (water) {
     const crossingReach = water.kind === "river"
