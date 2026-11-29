@@ -16,6 +16,7 @@ on:
       - 'tools/test-neon-palette.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
+      - 'tools/test-drive-audio.mjs'
       - '.github/workflows/engine-foundation.yml'
   pull_request:
     branches: [main]
@@ -27,6 +28,7 @@ on:
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
+      - 'tools/test-drive-audio.mjs'
       - '.github/workflows/engine-foundation.yml'
 
 permissions:
@@ -55,6 +57,8 @@ jobs:
         run: node tools/test-road-curbs.mjs
       - name: Verify the terrain grid stays clear of the road corridor
         run: node tools/test-road-grid-mask.mjs
+      - name: Verify restored numbered music and vehicle audio
+        run: node tools/test-drive-audio.mjs
       - name: Install pinned engine and build dependencies
         run: npm install --no-audit --no-fund
       - name: Verify Countach geometry, Ackermann steering and tire friction
