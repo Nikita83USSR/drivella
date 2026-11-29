@@ -199,7 +199,7 @@ try {
         && effects?.lampDiffractionSourceCount >= 4
         && effects?.lampFlareSpriteCount === 10
         && effects?.lampFlareAnchoringMaxError < 0.001
-        && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001 && anchor.sourceLensDistance >= 0.015 && anchor.sourceLensDistance <= 0.18 && anchor.renderOnTop) === true
+        && effects?.lampFlareAnchors?.every((anchor) => anchor.sourceResolved && anchor.error < 0.001 && anchor.sourceLensDistance >= 0 && anchor.sourceLensDistance <= 0.015 && anchor.renderOnTop) === true
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("headlamp-"))
           .every((anchor) => anchor.visible && anchor.intensity > 0.035 && anchor.textureAttached && anchor.renderOnTop) === true
         && effects?.lampFlareAnchors?.filter((anchor) => anchor.name.startsWith("fog-"))
