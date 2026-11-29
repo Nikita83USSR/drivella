@@ -518,7 +518,7 @@ export function buildRoadFurnitureChunkGeometry(
     const a = samples[index];
     const b = samples[nextIndex];
     if (!isChunkSegment(a, b, chunkX, chunkZ, chunkSize)) continue;
-    if (isTunnelSampleIndex(index, tunnels, samples.length)) continue;
+    const isTunnelSegment = isTunnelSampleIndex(index, tunnels, samples.length);
 
     const midpointX = (a.x + b.x) * 0.5;
     const midpointZ = (a.z + b.z) * 0.5;
@@ -556,6 +556,10 @@ export function buildRoadFurnitureChunkGeometry(
         }
       }
     }
+
+    // Tunnel bore lining replaces cut/fill and drainage dressing, but not
+    // bridge supports: a covered approach may legitimately flow into a bridge.
+    if (isTunnelSegment) continue;
 
     for (const side of [1, -1]) {
       const sideKey = side === 1 ? "left" : "right";
