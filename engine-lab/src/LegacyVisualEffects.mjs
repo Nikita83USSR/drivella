@@ -1237,8 +1237,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && item.flareMaterial?.emissiveTexture === null,
-        renderOnTop: Boolean(this.lampDiffractionPostProcess)
+          && item.flareMaterial?.emissiveTexture === expectedTexture,
+        renderOnTop: Boolean(item.plane?.renderingGroupId === 2)
+          && item.flareMaterial?.depthFunction === Engine.ALWAYS
+          && item.flareMaterial?.disableDepthWrite === true
       };
     });
   }
