@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { SpatialChunkManager } from "../engine-lab/src/SpatialChunkManager.mjs";
-import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt } from "../engine-lab/src/TerrainField.mjs";
+import { getMainRoadElevationStats, isInsideTunnelCorridor, rawTerrainHeight, registerTunnelCorridors, roadProfileHeightAt, terrainChunkHeightRange, terrainChunkLayer, terrainHeight, terrainCollisionIncludesCellAt, terrainRenderIncludesCellAt, TUNNEL_COLLISION_CLEAR_RADIUS } from "../engine-lab/src/TerrainField.mjs";
 import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
 import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SHOULDER_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
@@ -346,8 +346,14 @@ for (const key of roadStats.chunkKeys) {
     `tunnel chunk ${key} floor/shell geometry contains invalid vertices`);
   assert.equal(geometry.roadOuterHalfWidth, ROAD_HALF_WIDTH + ROAD_SHOULDER_WIDTH);
   assert.ok(geometry.floorVisibleHalfWidth > geometry.roadOuterHalfWidth,
-    `tunnel chunk ${key} apron must begin outside the shoulder edge`);
+    `tunnel chunk ${key} apron must extend to the tunnel wall`);
+  assert.ok(geometry.floorInnerHalfWidth < geometry.roadOuterHalfWidth,
+    `tunnel chunk ${key} apron must overlap the road shoulder to avoid a collider seam`);
   assert.equal(geometry.floorSupportHalfWidth, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH);
+  assert.ok(
+    geometry.floorSupportHalfWidth >= TUNNEL_COLLISION_CLEAR_RADIUS + Math.SQRT2 * 2 - 0.01,
+    `tunnel chunk ${key} shell floor must cover the entire 4 m terrain-cell collision gap`
+  );
   if (geometry.indices.length) tunnelChunks += 1;
   tunnelSegments += geometry.segmentCount;
   boreSegments += geometry.boreSegmentCount;
