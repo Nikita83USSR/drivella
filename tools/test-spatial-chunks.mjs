@@ -5,7 +5,7 @@ import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
 import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats, getNearestWaterFeature } from "../engine-lab/src/HydrologyField.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT, TUNNEL_MIN_ROOF_COVER } from "../engine-lab/src/TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT, TUNNEL_ROOF_MARGIN, TUNNEL_VEHICLE_CLEARANCE, TUNNEL_PORTAL_MIN_COVER, TUNNEL_COLLISION_EXIT_CLEARANCE } from "../engine-lab/src/TunnelNetwork.mjs";
 
 const disposed = [];
 const manager = new SpatialChunkManager({
@@ -156,6 +156,10 @@ console.log("TUNNEL PORTAL CLEARANCE", JSON.stringify(tunnels.map((tunnel) => ({
   boreEndIndex: tunnel.end.index,
   startCover: tunnel.start.cover,
   endCover: tunnel.end.cover,
+  startArchHeadroom: tunnel.start.boreHeadroom,
+  endArchHeadroom: tunnel.end.boreHeadroom,
+  startCollisionStopCover: tunnel.startCollisionStopCover,
+  endCollisionStopCover: tunnel.endCollisionStopCover,
   startExtension: tunnel.startBoreExtensionSamples,
   endExtension: tunnel.endBoreExtensionSamples,
   startStop: tunnel.startBoreStopReason,
@@ -228,15 +232,31 @@ for (const tunnel of tunnels) {
     `${tunnel.id} entrance portal must be placed at the real bore opening`);
   assert.equal(tunnel.end, tunnel.borePath[tunnel.borePath.length - 1],
     `${tunnel.id} exit portal must be placed at the real bore opening`);
-  assert.ok(tunnel.borePath.every((point) => point.cover >= TUNNEL_MIN_ROOF_COVER - 0.001),
-    `${tunnel.id} full lined bore must retain enough mountain roof above the arch`);
-  assert.equal(tunnel.startBoreStopReason, "headroom-clear",
-    `${tunnel.id} entrance must reach a natural headroom boundary rather than a fixed extension cap`);
-  assert.equal(tunnel.endBoreStopReason, "headroom-clear",
-    `${tunnel.id} exit must reach a natural headroom boundary rather than a fixed extension cap`);
-  assert.ok(tunnel.start.cover >= TUNNEL_MIN_ROOF_COVER
-      && tunnel.end.cover >= TUNNEL_MIN_ROOF_COVER,
-    `${tunnel.id} both portals must end at safe headroom boundaries`);
+  assert.ok(tunnel.borePath.every((point) =>
+    point.cover >= TUNNEL_PORTAL_MIN_COVER - 0.001
+    && point.boreHeadroom >= TUNNEL_VEHICLE_CLEARANCE - 0.001
+    && point.boreHeadroom <= TUNNEL_CLEAR_HEIGHT
+    && point.boreHeadroom <= point.cover - TUNNEL_ROOF_MARGIN + 0.001
+  ), `${tunnel.id} tapered bore must preserve vehicle headroom while respecting the natural mountain roof`);
+  assert.ok(tunnel.borePath.some((point) => point.boreHeadroom < TUNNEL_CLEAR_HEIGHT - 0.1),
+    `${tunnel.id} bore must taper near its portal instead of ending at the full-height cover threshold`);
+  assert.equal(tunnel.startBoreStopReason, "vehicle-clearance",
+    `${tunnel.id} entrance must extend until natural terrain clears the vehicle envelope`);
+  assert.equal(tunnel.endBoreStopReason, "vehicle-clearance",
+    `${tunnel.id} exit must extend until natural terrain clears the vehicle envelope`);
+  assert.ok(tunnel.start.cover >= TUNNEL_PORTAL_MIN_COVER
+      && tunnel.end.cover >= TUNNEL_PORTAL_MIN_COVER,
+    `${tunnel.id} both lined portals must retain a tapered but drivable opening`);
+  assert.equal(tunnel.startCollisionStopReason, "vehicle-clearance",
+    `${tunnel.id} entrance collision gap must continue until terrain is safe for the vehicle`);
+  assert.equal(tunnel.endCollisionStopReason, "vehicle-clearance",
+    `${tunnel.id} exit collision gap must continue until terrain is safe for the vehicle`);
+  assert.ok(tunnel.startCollisionStopCover <= TUNNEL_COLLISION_EXIT_CLEARANCE
+      && tunnel.endCollisionStopCover <= TUNNEL_COLLISION_EXIT_CLEARANCE,
+    `${tunnel.id} terrain collision must resume only after natural headroom is safely clear`);
+  assert.ok(tunnel.startCollisionStopCover < tunnel.start.cover
+      && tunnel.endCollisionStopCover < tunnel.end.cover,
+    `${tunnel.id} collision guard must extend beyond both visible tunnel portals`);
   assert.ok(tunnel.cutPortalStartIndex >= 0
       && tunnel.cutPortalEndIndex < tunnel.cutPath.length
       && tunnel.cutPortalEndIndex > tunnel.cutPortalStartIndex,
@@ -271,7 +291,9 @@ for (const tunnel of tunnels) {
     }
   }
   assert.ok(checkedCutProbes >= 3,
-    `${tunnel.id} must verify at least three non-water points around its portals`);
+    `${tunnel.id} must verify at least three collision-free points around its portals`);
+  assert.ok(tunnel.cutPath.every((point) => point.cover > TUNNEL_COLLISION_EXIT_CLEARANCE - 0.001),
+    `${tunnel.id} full terrain collision gap must stay open until the vehicle clearance threshold`);
   if (waterCutProbes) console.log("TUNNEL WATER-PROTECTED CUT PROBES", tunnel.id, waterCutProbes);
 
   const distantX = sample.x + sample.normalX * 24;
