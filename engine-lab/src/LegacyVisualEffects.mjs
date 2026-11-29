@@ -1346,12 +1346,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
   applyVehicleOutline(mesh) {
     if (!mesh || mesh.isDisposed?.()) return;
-    // Use Babylon's silhouette outline pass, not thresholded edge geometry.
-    // This traces the full outer contour even across smooth body panels.
+    // Match the earlier DRIVELLA toon contour: a thin, near-black
+    // silhouette line around each body panel, including smooth surfaces.
     mesh.renderOutline = this.outlinesEnabled;
     mesh.outlineColor = Color3.Black();
-    mesh.outlineWidth = 0.082;
-    if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = false;
+    mesh.outlineWidth = 0.020;
     this.outlineMeshes.add(mesh);
   }
 
@@ -1558,8 +1557,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           if (!mesh.isDisposed?.()) {
             mesh.renderOutline = value;
             mesh.outlineColor = Color3.Black();
-            mesh.outlineWidth = 0.082;
-            if (mesh.edgesRenderer) mesh.edgesRenderer.isEnabled = false;
+            mesh.outlineWidth = 0.020;
           }
         }
         break;
