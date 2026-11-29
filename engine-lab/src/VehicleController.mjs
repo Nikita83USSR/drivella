@@ -54,8 +54,9 @@ export function calculateStabilityControl({speed,forwardSpeed,steerAngle,yawRate
  const demand=Math.max(yawExcess,slipExcess);
  const brakeForce=clamp(demand*P.stabilityBrakeGain,0,P.stabilityMaxBrake);
  const brakeSide=yawExcess>=slipExcess&&yawExcess>0?-Math.sign(yawRateError):Math.sign(lateral);
+ const yawCorrection=-Math.sign(yawRateError)*yawExcess*P.stabilityYawTorqueGain;
  const slipYawCorrection=Math.sign(lateral)*slipExcess*P.stabilitySlipTorqueGain;
- const yawTorque=clamp(-yawRateError*P.stabilityYawTorqueGain+slipYawCorrection,-P.stabilityMaxYawTorque,P.stabilityMaxYawTorque);
+ const yawTorque=clamp(yawCorrection+slipYawCorrection,-P.stabilityMaxYawTorque,P.stabilityMaxYawTorque);
  return {...base,active:brakeForce>=40||Math.abs(yawTorque)>=80,desiredYawRate,yawRateError,slipAngle,brakeForce,brakeSide,yawTorque};
 }
 export function calculatePopUpHeadlightAngle(deploy){const d=clamp(Number(deploy)||0,0,1),ease=d*d*(3-2*d);return Math.PI*.25*(1-ease);}
