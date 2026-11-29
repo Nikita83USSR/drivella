@@ -191,6 +191,7 @@ try {
         && effects?.headlampGlowActiveCount === 2
         && effects?.vehicleOutlineMethod === "screen-space-normal-depth"
         && ["GLSL", "WGSL"].includes(effects?.vehicleOutlineShaderLanguage)
+        && effects?.vehicleOutlineDepthReference > 0
         && effects?.vehicleOutlineRenderTargetReady === true
         && effects?.vehicleOutlinePostProcessCreated === true
         && effects?.vehicleOutlinePostProcessReady === true
@@ -322,6 +323,7 @@ try {
       || illuminatedHeadlights.headlampGlowActiveCount !== 2
       || illuminatedHeadlights.vehicleOutlineMethod !== "screen-space-normal-depth"
       || !["GLSL", "WGSL"].includes(illuminatedHeadlights.vehicleOutlineShaderLanguage)
+      || illuminatedHeadlights.vehicleOutlineDepthReference <= 0
       || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
