@@ -56,6 +56,21 @@ function addPlacement(target, x, z, random, extra = {}) {
   });
 }
 
+// Rock meshes are physical Havok obstacles. Keep their full generated
+// footprint outside the road envelope, not merely their origin point.
+function addRockPlacement(target, x, z, random, routeDistance, minSize, sizeRange) {
+  // Preserve the original RNG order: size was evaluated before addPlacement
+  // generated scale and yaw.
+  const size = minSize + random() * sizeRange;
+  const scale = 0.78 + random() * 0.56;
+  const yaw = random() * Math.PI * 2;
+  const maximumHorizontalRadius = size * scale * 0.92 * 1.2;
+  const requiredRouteDistance = 6.2 + 1.35 + 1.0 + maximumHorizontalRadius;
+  if (routeDistance < requiredRouteDistance) return false;
+  target.push({ x, z, scale, yaw, size });
+  return true;
+}
+
 /**
  * Deterministic decoration list for one horizontal terrain patch.
  * Placements are generated in local patch coordinates; geometry is combined
@@ -92,7 +107,8 @@ export function generateBiomePlacements(chunkX, chunkZ, chunkSize, seed, lod = "
     const localZ = -half + margin + random() * (chunkSize - margin * 2);
     const worldX = chunkX * chunkSize + localX;
     const worldZ = chunkZ * chunkSize + localZ;
-    if (Math.hypot(worldX, worldZ) < 80 || distanceToMainRoute(worldX, worldZ) < 15) continue;
+    const routeDistance = distanceToMainRoute(worldX, worldZ);
+    if (Math.hypot(worldX, worldZ) < 80 || routeDistance < 15) continue;
 
     const biome = sampleBiome(worldX, worldZ);
     result.biomeCounts[biome.id] += 1;
@@ -106,7 +122,7 @@ export function generateBiomePlacements(chunkX, chunkZ, chunkSize, seed, lod = "
           variant: random() > 0.58 ? 1 : 0
         });
       } else if (chance < 0.96) {
-        addPlacement(result.rocks, localX, localZ, random, { size: 2.4 + random() * 3.2 });
+        addRockPlacement(result.rocks, localX, localZ, random, routeDistance, 2.4, 3.2);
       }
     } else if (biome.id === "meadow") {
       if (chance < 0.82) {
@@ -120,11 +136,11 @@ export function generateBiomePlacements(chunkX, chunkZ, chunkSize, seed, lod = "
       }
     } else if (biome.id === "rocky") {
       if (chance < 0.88) {
-        addPlacement(result.rocks, localX, localZ, random, { size: 3.2 + random() * 7.5 });
+        addRockPlacement(result.rocks, localX, localZ, random, routeDistance, 3.2, 7.5);
       }
     } else if (biome.id === "alpine") {
       if (chance < 0.7) {
-        addPlacement(result.rocks, localX, localZ, random, { size: 3.5 + random() * 8.5 });
+        addRockPlacement(result.rocks, localX, localZ, random, routeDistance, 3.5, 8.5);
       } else if (chance < 0.82 && lod === "high") {
         addPlacement(result.trees, localX, localZ, random, {
           height: 6 + random() * 5,
@@ -136,11 +152,11 @@ export function generateBiomePlacements(chunkX, chunkZ, chunkSize, seed, lod = "
       if (chance < 0.88) {
         addPlacement(result.reeds, localX, localZ, random, { height: 2 + random() * 2.6 });
       } else {
-        addPlacement(result.rocks, localX, localZ, random, { size: 1.8 + random() * 2.8 });
+        addRockPlacement(result.rocks, localX, localZ, random, routeDistance, 1.8, 2.8);
       }
     } else if (biome.id === "dryland") {
       if (chance < 0.72) {
-        addPlacement(result.rocks, localX, localZ, random, { size: 2.0 + random() * 4.8 });
+        addRockPlacement(result.rocks, localX, localZ, random, routeDistance, 2.0, 4.8);
       } else if (chance < 0.86) {
         addPlacement(result.grass, localX, localZ, random, { height: 0.7 + random() * 1.0 });
       }
