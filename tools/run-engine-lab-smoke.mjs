@@ -877,9 +877,12 @@ try {
       && message.includes("A fatal error occurred during WebGPU creation/initialization");
     return !expectedWebGpuFallback;
   });
-  if (suppressedMusic404Count !== expectedMissingMusic404Count) {
+  const expectedSuppressedMusic404Count = suppressExpectedMusic404s
+    ? expectedMissingMusic404Count
+    : 0;
+  if (suppressedMusic404Count !== expectedSuppressedMusic404Count) {
     throw new Error("Not all expected missing music slots were accounted for: "
-      + JSON.stringify({ expectedMissingMusic404Count, suppressedMusic404Count }));
+      + JSON.stringify({ expectedSuppressedMusic404Count, suppressedMusic404Count }));
   }
   if (unexpectedConsoleErrors.length) {
     throw new Error("Unexpected browser console errors: " + unexpectedConsoleErrors.join(" | "));
