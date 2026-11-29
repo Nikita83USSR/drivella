@@ -6,8 +6,26 @@ const WHEEL_PARTS=new Set(["front_tyre","front_rims","front_extra_NoMaterial","r
 const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}),Object.freeze({key:"frontRight",axle:"front",side:1}),Object.freeze({key:"rearLeft",axle:"rear",side:-1}),Object.freeze({key:"rearRight",axle:"rear",side:1})]);
 // Babylon 9.37.2 PhysicsMotionType enum: STATIC=0, ANIMATED=1, DYNAMIC=2.
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
-const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:38000,damper:4200,bump:98000,antiRoll:26000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,maxForce:16000,maxSteer:.49,engine:8600,brake:19500,handbrake:10500,parkingBrake:18000,frontGrip:1.22,rearGrip:1.04,rearHandbrakeGrip:.32,frontCornering:5600,rearCornering:3950,drag:.46,rolling:.012});
+const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchStiffness:22000,pitchDamping:11500,maxPitchTorque:24000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:10500,parkingBrake:18000,frontGrip:1.22,rearGrip:1.04,rearHandbrakeGrip:.32,frontCornering:5600,rearCornering:3950,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export function calculateSuspensionTravel(length){
+ return clamp(Number.isFinite(length)?length:P.max,P.min,P.max);
+}
+export function calculateSuspensionLoad(compression,suspensionVelocity,bumpCompression=0){
+ const springCompressionForce=P.spring*Math.max(0,Number.isFinite(compression)?compression:0);
+ const damperForce=-P.damper*(Number.isFinite(suspensionVelocity)?suspensionVelocity:0);
+ const bumpForce=P.bump*Math.max(0,Number.isFinite(bumpCompression)?bumpCompression:0);
+ const rawSpringForce=springCompressionForce+damperForce+bumpForce;
+ return {springCompressionForce,damperForce,bumpForce,rawSpringForce,springForce:clamp(rawSpringForce,0,P.maxForce)};
+}
+export function calculatePitchStabilityTorque(pitchAngle,pitchRate){
+ const angle=Number.isFinite(pitchAngle)?pitchAngle:0,rate=Number.isFinite(pitchRate)?pitchRate:0;
+ return clamp(-angle*P.pitchStiffness-rate*P.pitchDamping,-P.maxPitchTorque,P.maxPitchTorque);
+}
+export function smoothDriveForce(current,target,dt,response=P.driveResponse){
+ const safeDt=clamp(Number.isFinite(dt)?dt:0,0,1/15),safeResponse=Math.max(0,Number.isFinite(response)?response:0);
+ return current+(target-current)*(1-Math.exp(-safeResponse*safeDt));
+}
 export function calculatePopUpHeadlightAngle(deploy){const d=clamp(Number(deploy)||0,0,1),ease=d*d*(3-2*d);return Math.PI*.25*(1-ease);}
 const POP_LAMP_FACE_H=.22;
 const POP_LAMP_DIAG=Math.SQRT1_2;
@@ -206,7 +224,7 @@ export class VehicleController{
  constructor(scene,{roadSamples,startSample=roadSamples?.[0],model}){
   if(!scene?.getPhysicsEngine?.())throw new Error("Vehicle requires active Havok Physics V2.");
   if(!Array.isArray(roadSamples)||roadSamples.length<2||!startSample)throw new TypeError("Vehicle requires sampled road and spawn point.");
-  this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.lastDt=1/60;
+  this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.driveForceState=0;this.lastPitchTorque=0;this.lastDt=1/60;
   this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
   const yaw=Math.atan2(startSample.tangentX,startSample.tangentZ),width=clamp(model.bodySize.x*.88,1.72,2.05),length=clamp(model.bodySize.z*.80,3.65,4.05);
   this.unwrappedYaw=yaw;this.initialYaw=yaw;this.lastYaw=yaw;
@@ -403,11 +421,13 @@ export class VehicleController{
    this.wheelContacts=heldContacts;
    return;
   }
-  const speed=Math.hypot(velocity.x,velocity.z),fade=clamp(speed/58,0,.58);this.lastDt=dt;this.steer+=(this.steerInput-this.steer)*clamp(dt*7.5,0,1);
+  const speed=Math.hypot(velocity.x,velocity.z);this.lastDt=dt;this.steer+=(this.steerInput-this.steer)*clamp(dt*7.5,0,1);
   const lateralSteerLimit=calculateSpeedSteerLimit(speed,this.metrics.wheelbase,P.maxLateralAccel,P.maxSteer);
   const ack=calculateAckermannAngles(this.steer,this.metrics.wheelbase,this.metrics.track,lateralSteerLimit);
-  const bodyForward=new Vector3(Math.sin(yaw),0,Math.cos(yaw)),fwd=Vector3.Dot(velocity,bodyForward);let drive=this.throttle?P.engine*clamp(1-speed/82,.22,1):0,braking=0;
-  if(this.brake){if(fwd>1)braking=P.brake;else drive=-P.engine*.48;}
+  const bodyForward=new Vector3(Math.sin(yaw),0,Math.cos(yaw)),fwd=Vector3.Dot(velocity,bodyForward);let driveTarget=this.throttle?P.engine*clamp(1-speed/82,.22,1):0,braking=0;
+  if(this.brake){if(fwd>1)braking=P.brake;else driveTarget=-P.engine*.48;}
+  this.driveForceState=smoothDriveForce(this.driveForceState,driveTarget,dt);
+  const drive=this.driveForceState;
   this.driveRequested=drive;this.brakeRequested=braking;
   const aero=P.drag*speed*speed,rolling=Math.abs(fwd)>.15?Math.sign(fwd)*this.mass*9.81*P.rolling:0,dragWheel=-(aero+rolling)*.25,driveRear=drive*.5,contacts=new Map();
   this.appliedDriveForceWorld.set(0,0,0);
@@ -415,25 +435,28 @@ export class VehicleController{
    const anchor=Vector3.TransformCoordinates(this.wheelMount(w),matrix),end=anchor.add(new Vector3(0,-(P.max+this.metrics.wheelRadius+.16),0));
    physics.raycastToRef(anchor,end,this.ray,{ignoreBody:this.aggregate.body});
    const steer=w.axle==="front"?(w.side<0?ack.left:ack.right):0;
-   if(!this.ray.hasHit){contacts.set(w.key,{...w,hit:false,anchor,point:end,normal:Vector3.Up(),compression:-P.maxComp,springForce:0,steerAngle:steer,longitudinalSpeed:0});continue;}
+   if(!this.ray.hasHit){contacts.set(w.key,{...w,hit:false,anchor,anchorY:anchor.y,point:end,normal:Vector3.Up(),compression:-P.maxComp,suspensionLength:P.max,suspensionTravel:P.max,springForce:0,steerAngle:steer,longitudinalSpeed:0});continue;}
    const point=this.ray.hitPointWorld.clone(),normal=this.ray.hitNormalWorld.clone().normalize();if(normal.y<0)normal.scaleInPlace(-1);
    const suspensionLength=Vector3.Distance(anchor,point)-this.metrics.wheelRadius;
-   if(suspensionLength>P.max+.025){contacts.set(w.key,{...w,hit:false,anchor,point,normal,compression:-P.maxComp,springForce:0,steerAngle:steer,longitudinalSpeed:0});continue;}
-   const length=clamp(suspensionLength,P.min,P.max),compression=clamp(P.rest-length,-P.maxComp,P.maxComp);
-   const lever=point.subtract(position),pointVelocity=velocity.add(Vector3.Cross(angular,lever));
-   const springCompressionForce=P.spring*Math.max(0,compression);
-   const damperForce=-P.damper*pointVelocity.y;
-   const bumpForce=suspensionLength<P.min?(P.min-suspensionLength)*P.bump:0;
-   const rawSpringForce=springCompressionForce+damperForce+bumpForce;
-   const spring=clamp(rawSpringForce,0,P.maxForce);
-   contacts.set(w.key,{...w,hit:true,anchor,anchorY:anchor.y,point,normal,compression,suspensionLength,pointVelocityY:pointVelocity.y,
-    springCompressionForce,damperForce,bumpForce,rawSpringForce,springForce:spring,steerAngle:steer,longitudinalSpeed:0,longitudinalForce:0,lateralSpeed:0,lateralForce:0,tireUtilization:0});
+   if(suspensionLength>P.max+.025){contacts.set(w.key,{...w,hit:false,anchor,anchorY:anchor.y,point,normal,compression:-P.maxComp,suspensionLength:P.max,suspensionTravel:P.max,springForce:0,steerAngle:steer,longitudinalSpeed:0});continue;}
+   const travel=calculateSuspensionTravel(suspensionLength),compression=clamp(P.rest-travel,-P.maxComp,P.maxComp);
+   // The damper measures vertical velocity at the chassis-side suspension mount,
+   // not at the road contact patch. Applying the spring at the mount keeps the
+   // force path inside the suspension instead of injecting an artificial lever.
+   const anchorLever=anchor.subtract(position);
+   const anchorVelocity=velocity.add(Vector3.Cross(angular,anchorLever));
+   const suspensionLoad=calculateSuspensionLoad(compression,anchorVelocity.y,Math.max(0,P.min-suspensionLength));
+   const spring=suspensionLoad.springForce;
+   const contactLever=point.subtract(position);
+   contacts.set(w.key,{...w,hit:true,anchor,anchorY:anchor.y,point,normal,compression,suspensionLength,suspensionTravel:travel,pointVelocityY:anchorVelocity.y,
+    ...suspensionLoad,steerAngle:steer,longitudinalSpeed:0,longitudinalForce:0,lateralSpeed:0,lateralForce:0,tireUtilization:0});
    if(spring<=.5)continue;
-   // Havok applyForce scales by its fixed 1/60 step even when the world uses a variable frame delta.
-   // Convert Newtons to an impulse using the exact same dt that Havok will integrate this frame.
-   this.aggregate.body.applyForce(new Vector3(normal.x*spring/Math.max(normal.y,.35),spring,normal.z*spring/Math.max(normal.y,.35)),point);
+   // Suspension loads act through the chassis-side mount. The tyre forces below
+   // remain at the true road contact patch, so steering and traction retain
+   // their contact-patch torque without pulling the spring sideways on slopes.
+   this.aggregate.body.applyForce(new Vector3(0,spring,0),anchor);
    const wa=yaw+steer,nf=new Vector3(Math.sin(wa),0,Math.cos(wa)),forward=nf.subtract(normal.scale(Vector3.Dot(nf,normal))).normalize();
-   const rightVector=Vector3.Cross(normal,forward).normalize(),wheelV=velocity.add(Vector3.Cross(angular,lever));
+   const rightVector=Vector3.Cross(normal,forward).normalize(),wheelV=velocity.add(Vector3.Cross(angular,contactLever));
    const longV=Vector3.Dot(wheelV,forward),sideV=Vector3.Dot(wheelV,rightVector),rear=w.axle==="rear",mu=rear&&this.handbrake?P.rearHandbrakeGrip:rear?P.rearGrip:P.frontGrip,limit=mu*spring;
    const lateral=calculateLateralTireForce(sideV,rear?P.rearCornering:P.frontCornering,limit);let longitudinal=dragWheel;if(rear)longitudinal+=driveRear;
    if(this.brake&&braking>0){const share=rear?.42:.58;longitudinal-=Math.sign(longV||fwd||1)*braking*share*.5;}
@@ -449,8 +472,13 @@ export class VehicleController{
   const anti=(lk,rk)=>{const l=contacts.get(lk),r=contacts.get(rk);if(!l?.hit||!r?.hit)return;const force=calculateAntiRollForces(l.compression,r.compression,P.antiRoll);
    this.aggregate.body.applyForce(new Vector3(0,force.leftY,0),l.anchor);this.aggregate.body.applyForce(new Vector3(0,force.rightY,0),r.anchor);};
   anti("frontLeft","frontRight");anti("rearLeft","rearRight");
-  const orientation=this.chassis.rotationQuaternion??Quaternion.Identity();
-  const bodyRoll=orientation.toEulerAngles().z;
+  const orientation=this.chassis.rotationQuaternion??Quaternion.Identity(),euler=orientation.toEulerAngles();
+  const pitchAxis=Vector3.TransformNormal(Vector3.Right(),matrix).normalize();
+  const pitchRate=Vector3.Dot(angular,pitchAxis);
+  const pitchTorque=calculatePitchStabilityTorque(euler.x,pitchRate);
+  this.lastPitchTorque=pitchTorque;
+  this.aggregate.body.applyTorque(pitchAxis.scale(pitchTorque));
+  const bodyRoll=euler.z;
   const rollAxis=Vector3.TransformNormal(Vector3.Forward(),matrix).normalize();
   const rollRate=Vector3.Dot(angular,rollAxis);
   const rollTorque=clamp(-bodyRoll*P.rollStiffness-rollRate*P.rollDamping,-P.maxRollTorque,P.maxRollTorque);
@@ -459,10 +487,19 @@ export class VehicleController{
   this.wheelContacts=contacts;
  }
  syncVisuals(){
-  if(!this.chassis||this.chassis.isDisposed?.())return;const m=this.bodyMatrix(),yaw=this.yawOf(m);
-  for(const w of WHEELS){const c=this.wheelContacts.get(w.key),pivot=this.wheelPivots.get(w.key);if(!pivot)continue;let centre;
-   if(c?.hit)centre=c.point.add(c.normal.scale(this.metrics.wheelRadius));else{const a=Vector3.TransformCoordinates(this.wheelMount(w),m);centre=a.subtract(new Vector3(0,P.rest,0));}
-   pivot.position.copyFrom(centre);const steer=Quaternion.RotationYawPitchRoll(yaw+(c?.steerAngle??0),0,0),spin=Quaternion.RotationAxis(Vector3.Right(),this.wheelSpin.get(w.key)??0);pivot.rotationQuaternion=steer.multiply(spin);
+  if(!this.chassis||this.chassis.isDisposed?.())return;const m=this.bodyMatrix(),bodyRotation=this.chassis.rotationQuaternion??Quaternion.Identity();
+  for(const w of WHEELS){
+   const c=this.wheelContacts.get(w.key),pivot=this.wheelPivots.get(w.key);if(!pivot)continue;
+   // Recompute the mount from the current rigid-body pose every render frame.
+   // Wheel centres can move only along the suspension travel axis; the road
+   // normal never gets to push a tyre sideways or let it lag behind the body.
+   const anchor=Vector3.TransformCoordinates(this.wheelMount(w),m);
+   const travel=c?.hit?calculateSuspensionTravel(c.suspensionLength):P.max;
+   const centre=anchor.subtract(new Vector3(0,travel,0));
+   pivot.position.copyFrom(centre);
+   const steer=Quaternion.RotationAxis(Vector3.Up(),c?.steerAngle??0);
+   const spin=Quaternion.RotationAxis(Vector3.Right(),this.wheelSpin.get(w.key)??0);
+   pivot.rotationQuaternion=bodyRotation.multiply(steer).multiply(spin);
   }
   const frameDt=clamp((this.scene.getEngine()?.getDeltaTime?.()??16.667)/1000,0,.05);
   this.headlightDeploy+=(this.headlightDeployTarget-this.headlightDeploy)*(1-Math.exp(-7*frameDt));
@@ -473,13 +510,18 @@ export class VehicleController{
  getCameraTarget(){return this.chassis.position.add(new Vector3(0,-.10,0));}
  getTelemetry(){
   const p=this.chassis.position,v=this.aggregate.body.getLinearVelocity(),massProperties=this.aggregate.body.getMassProperties(),gravityFactor=this.aggregate.body.getGravityFactor(),e=(this.chassis.rotationQuaternion??Quaternion.Identity()).toEulerAngles();
-  const angular=this.aggregate.body.getAngularVelocity(),yaw=this.yawOf(this.bodyMatrix());
+  const matrix=this.bodyMatrix(),angular=this.aggregate.body.getAngularVelocity(),yaw=this.yawOf(matrix);
+  const pitchAxis=Vector3.TransformNormal(Vector3.Right(),matrix).normalize(),pitchRate=Vector3.Dot(angular,pitchAxis);
   const motion=calculateVehicleMotionTelemetry(v,yaw,angular.y);
-  const wheels=WHEELS.map(w=>{const c=this.wheelContacts.get(w.key);return {
+  const wheels=WHEELS.map(w=>{const c=this.wheelContacts.get(w.key),anchor=Vector3.TransformCoordinates(this.wheelMount(w),matrix),centre=this.wheelPivots.get(w.key)?.position;return {
    key:w.key,axle:w.axle,contact:Boolean(c?.hit),compression:Number((c?.compression??0).toFixed(4)),
    springForce:Number((c?.springForce??0).toFixed(1)),springCompressionForce:Number((c?.springCompressionForce??0).toFixed(1)),
    damperForce:Number((c?.damperForce??0).toFixed(1)),bumpForce:Number((c?.bumpForce??0).toFixed(1)),rawSpringForce:Number((c?.rawSpringForce??0).toFixed(1)),
-   anchorY:Number((c?.anchorY??0).toFixed(3)),suspensionLength:Number((c?.suspensionLength??0).toFixed(4)),pointVelocityY:Number((c?.pointVelocityY??0).toFixed(4)),
+   anchorX:Number(anchor.x.toFixed(3)),anchorY:Number(anchor.y.toFixed(3)),anchorZ:Number(anchor.z.toFixed(3)),
+   wheelCenterX:Number((centre?.x??anchor.x).toFixed(3)),wheelCenterY:Number((centre?.y??anchor.y-P.max).toFixed(3)),wheelCenterZ:Number((centre?.z??anchor.z).toFixed(3)),
+   lateralOffset:Number(Math.hypot((centre?.x??anchor.x)-anchor.x,(centre?.z??anchor.z)-anchor.z).toFixed(4)),
+   suspensionTravel:Number((c?.hit?calculateSuspensionTravel(c.suspensionLength):P.max).toFixed(4)),
+   suspensionLength:Number((c?.suspensionLength??P.max).toFixed(4)),pointVelocityY:Number((c?.pointVelocityY??0).toFixed(4)),
    steering:Number((c?.steerAngle??0).toFixed(4)),
    lateralSpeed:Number((c?.lateralSpeed??0).toFixed(3)),longitudinalSpeed:Number((c?.longitudinalSpeed??0).toFixed(3)),
    longitudinalForce:Number((c?.longitudinalForce??0).toFixed(1)),lateralForce:Number((c?.lateralForce??0).toFixed(1)),
@@ -508,7 +550,7 @@ export class VehicleController{
    unwrappedYaw:Number(this.unwrappedYaw.toFixed(4)),yawTurns:Number((Math.abs(this.unwrappedYaw-this.initialYaw)/(Math.PI*2)).toFixed(3)),
    rearSlipAngle:Number(rearSlipAngle.toFixed(4)),rearSlipAngleDegrees:Number((rearSlipAngle*57.2957795).toFixed(2)),
    frontLateralSpeed:Number(frontLateralSpeed.toFixed(3)),rearLateralSpeed:Number(rearLateralSpeed.toFixed(3)),
-   roll:Number(e.z.toFixed(4)),pitch:Number(e.x.toFixed(4)),steer:Number(this.steer.toFixed(3)),
+   roll:Number(e.z.toFixed(4)),pitch:Number(e.x.toFixed(4)),pitchRate:Number(pitchRate.toFixed(4)),pitchTorque:Number(this.lastPitchTorque.toFixed(1)),steer:Number(this.steer.toFixed(3)),
    wheelContactCount:wheels.filter(w=>w.contact).length,wheelbase:Number(this.metrics.wheelbase.toFixed(4)),
    track:Number(this.metrics.track.toFixed(4)),wheelRadius:Number(this.metrics.wheelRadius.toFixed(4)),
    frontGrip:P.frontGrip,rearGrip:P.rearGrip,rearHandbrakeGrip:P.rearHandbrakeGrip,maxLateralAccel:P.maxLateralAccel,steerLimit:Number(calculateSpeedSteerLimit(motion.speed,this.metrics.wheelbase,P.maxLateralAccel,P.maxSteer).toFixed(4)),parked:this.parked,
