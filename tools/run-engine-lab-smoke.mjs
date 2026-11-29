@@ -190,7 +190,9 @@ try {
         && effects?.headlampGlowMeshCount === 2
         && effects?.headlampGlowActiveCount === 2
         && effects?.vehicleOutlineMeshCount >= 20
-        && effects?.vehicleOutlineWidth >= 0.06
+        && effects?.vehicleOutlineLayerReady === true
+        && effects?.vehicleOutlineWidth >= 4.5
+        && effects?.vehicleOutlineOcclusionStrength >= 1
         && effects?.lampFlareTextureReady === true
         && effects?.headlampFlareTextureReady === true
         && effects?.lampDiffractionPostProcessReady === true
@@ -208,6 +210,7 @@ try {
         && effects?.tailLampMeshCount === 1
         && effects?.roadSampleCount > 100
         && effects?.vehicleOutlineEdgeMeshCount === 0
+        && effects?.vehicleOutlineLegacyRenderPassMeshCount === 0
         && effects?.vehicleOutlineRenderPassMeshCount >= 20
         && effects?.vehicleOutlineColor?.every((channel) => channel <= 0.01) === true
         && effects?.glassDiffuseColor?.every((channel) => channel <= 0.04)
@@ -323,7 +326,9 @@ try {
       || illuminatedHeadlights.headlampGlowMeshCount !== 2
       || illuminatedHeadlights.headlampGlowActiveCount !== 2
       || illuminatedHeadlights.vehicleOutlineMeshCount < 20
-      || illuminatedHeadlights.vehicleOutlineWidth < 0.06
+      || illuminatedHeadlights.vehicleOutlineLayerReady !== true
+      || illuminatedHeadlights.vehicleOutlineWidth < 4.5
+      || illuminatedHeadlights.vehicleOutlineOcclusionStrength < 1
       || !illuminatedHeadlights.lampFlareTextureReady
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
@@ -333,7 +338,8 @@ try {
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
        || illuminatedHeadlights.vehicleOutlineEdgeMeshCount !== 0
-       || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 20
+       || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
+      || illuminatedHeadlights.vehicleOutlineRenderPassMeshCount < 20
        || !illuminatedHeadlights.vehicleOutlineColor?.every((channel) => channel <= 0.01)
       || !illuminatedHeadlights.headlightRoadPluginGlslCompatible
       || !illuminatedHeadlights.headlightRoadPluginWgslCompatible
