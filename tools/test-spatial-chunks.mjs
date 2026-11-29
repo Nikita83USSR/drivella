@@ -332,28 +332,32 @@ for (const key of roadStats.chunkKeys) {
   });
   assert.ok(geometry.positions.every(Number.isFinite), `tunnel chunk ${key} contains invalid vertices`);
   assert.equal(geometry.indices.length % 3, 0, `tunnel chunk ${key} has incomplete triangles`);
-  assert.ok(geometry.floorGeometry.positions.length > 0,
-    `tunnel chunk ${key} must build visible shoulder aprons`);
-  assert.ok(geometry.floorGeometry.indices.length > 0
-      && geometry.floorGeometry.indices.length % 3 === 0,
-    `tunnel chunk ${key} must build valid floor apron triangles`);
-  assert.ok(geometry.collisionGeometry.positions.length > 0
-      && geometry.collisionGeometry.indices.length > geometry.floorGeometry.indices.length
-      && geometry.collisionGeometry.indices.length % 3 === 0,
-    `tunnel chunk ${key} must build an open-ended physical tunnel shell with roof, walls and support floor`);
-  assert.ok(geometry.floorGeometry.positions.every(Number.isFinite)
-      && geometry.collisionGeometry.positions.every(Number.isFinite),
-    `tunnel chunk ${key} floor/shell geometry contains invalid vertices`);
-  assert.equal(geometry.roadOuterHalfWidth, ROAD_HALF_WIDTH + ROAD_SHOULDER_WIDTH);
-  assert.ok(geometry.floorVisibleHalfWidth > geometry.roadOuterHalfWidth,
-    `tunnel chunk ${key} apron must extend to the tunnel wall`);
-  assert.ok(geometry.floorInnerHalfWidth < geometry.roadOuterHalfWidth,
-    `tunnel chunk ${key} apron must overlap the road shoulder to avoid a collider seam`);
-  assert.equal(geometry.floorSupportHalfWidth, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH);
-  assert.ok(
-    geometry.floorSupportHalfWidth >= TUNNEL_COLLISION_CLEAR_RADIUS + Math.SQRT2 * 2 - 0.01,
-    `tunnel chunk ${key} shell floor must cover the entire 4 m terrain-cell collision gap`
-  );
+  // A chunk may contain only a portal face at an XY tile boundary. The
+  // continuous apron/shell assertion applies to chunks with actual bore spans.
+  if (geometry.segmentCount > 0) {
+    assert.ok(geometry.floorGeometry.positions.length > 0,
+      `tunnel chunk ${key} must build visible shoulder aprons`);
+    assert.ok(geometry.floorGeometry.indices.length > 0
+        && geometry.floorGeometry.indices.length % 3 === 0,
+      `tunnel chunk ${key} must build valid floor apron triangles`);
+    assert.ok(geometry.collisionGeometry.positions.length > 0
+        && geometry.collisionGeometry.indices.length > geometry.floorGeometry.indices.length
+        && geometry.collisionGeometry.indices.length % 3 === 0,
+      `tunnel chunk ${key} must build an open-ended physical tunnel shell with roof, walls and support floor`);
+    assert.ok(geometry.floorGeometry.positions.every(Number.isFinite)
+        && geometry.collisionGeometry.positions.every(Number.isFinite),
+      `tunnel chunk ${key} floor/shell geometry contains invalid vertices`);
+    assert.equal(geometry.roadOuterHalfWidth, ROAD_HALF_WIDTH + ROAD_SHOULDER_WIDTH);
+    assert.ok(geometry.floorVisibleHalfWidth > geometry.roadOuterHalfWidth,
+      `tunnel chunk ${key} apron must extend to the tunnel wall`);
+    assert.ok(geometry.floorInnerHalfWidth < geometry.roadOuterHalfWidth,
+      `tunnel chunk ${key} apron must overlap the road shoulder to avoid a collider seam`);
+    assert.equal(geometry.floorSupportHalfWidth, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH);
+    assert.ok(
+      geometry.floorSupportHalfWidth >= TUNNEL_COLLISION_CLEAR_RADIUS + Math.SQRT2 * 2 - 0.01,
+      `tunnel chunk ${key} shell floor must cover the entire 4 m terrain-cell collision gap`
+    );
+  }
   if (geometry.indices.length) tunnelChunks += 1;
   tunnelSegments += geometry.segmentCount;
   boreSegments += geometry.boreSegmentCount;
