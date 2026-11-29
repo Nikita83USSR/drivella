@@ -13,7 +13,8 @@ export function calculateSuspensionTravel(length){
 }
 export function calculateSuspensionLoad(compression,suspensionVelocity,bumpCompression=0){
  const springCompressionForce=P.spring*Math.max(0,Number.isFinite(compression)?compression:0);
- const damperForce=-P.damper*(Number.isFinite(suspensionVelocity)?suspensionVelocity:0);
+ const safeVelocity=Number.isFinite(suspensionVelocity)?suspensionVelocity:0;
+ const damperForce=safeVelocity===0?0:-P.damper*safeVelocity;
  const bumpForce=P.bump*Math.max(0,Number.isFinite(bumpCompression)?bumpCompression:0);
  const rawSpringForce=springCompressionForce+damperForce+bumpForce;
  return {springCompressionForce,damperForce,bumpForce,rawSpringForce,springForce:clamp(rawSpringForce,0,P.maxForce)};
