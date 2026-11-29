@@ -874,9 +874,13 @@ function createEnvironment(scene) {
         labState.tunnelRibs += tunnelGeometry.ribCount;
         labState.tunnelLights += tunnelGeometry.lightSegments;
         const tunnelMesh = createCombinedPropMesh(
-          scene, `tunnel-${chunk.x}-${chunk.y}-${chunk.z}`, tunnelGeometry, tunnelMaterial, roadOrigin
+          scene, `tunnel-${chunk.x}-${chunk.y}-${chunk.z}`, tunnelGeometry, tunnelMaterial, roadOrigin,
+          { neonize: false }
         );
         if (tunnelMesh) {
+          // Keep the basalt lining dark; the global neon pass must not brighten
+          // the complete inner bore into a white surface.
+          environmentNeonGlow.addExcludedMesh(tunnelMesh);
           payload.tunnelMesh = tunnelMesh;
           tunnelMeshes.set(chunk.key, tunnelMesh);
         }
