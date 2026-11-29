@@ -4,6 +4,7 @@ import { getNearestWaterFeature } from "./HydrologyField.mjs";
 export const TUNNEL_CHUNK_SIZE = 128;
 export const TUNNEL_CLEAR_WIDTH = 16.8;
 export const TUNNEL_CLEAR_HEIGHT = 7.15;
+export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + 0.45;
 export const TUNNEL_LINING_RADIUS = 8.4;
 export const TUNNEL_PORTAL_RADIUS = 10.2;
 export const TUNNEL_CORRIDOR_RADIUS = 11.4;
@@ -145,34 +146,67 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     if (length < minLength || maxCover < minInteriorCover || minCover < minPortalCover - 0.01) continue;
 
     const path = indices.map((index) => samples[index]);
-    const start = path[0];
-    const end = path[path.length - 1];
-    // Carry the terrain excavation six route samples (~19 m) beyond each
-    // portal. Keep this cut path separate so visual portal/rib geometry still
-    // begins and ends at the actual naturally overhung section.
-    const cutExtensionSamples = 6;
-    const cutPath = [];
-    for (let offset = -cutExtensionSamples; offset < indices.length + cutExtensionSamples; offset += 1) {
-      const routeIndex = (indices[0] + offset + samples.length) % samples.length;
-      cutPath.push(samples[routeIndex]);
+    // Extend the lined bore outward until the mountain roof has enough
+    // clearance for a vehicle, instead of assuming a fixed number of samples.
+    // Water approaches stop extension so a tunnel never absorbs a bridge.
+    const maxPortalExtensionSamples = 24;
+    const collisionGuardSamples = 2;
+    const startBoreExtension = [];
+    const endBoreExtension = [];
+    for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
+      const candidate = samples[(indices[0] - offset + samples.length) % samples.length];
+      if (isWaterApproach(candidate) || candidate.cover < TUNNEL_MIN_ROOF_COVER) break;
+      startBoreExtension.unshift(candidate);
     }
+    for (let offset = 1; offset <= maxPortalExtensionSamples; offset += 1) {
+      const candidate = samples[(indices[indices.length - 1] + offset) % samples.length];
+      if (isWaterApproach(candidate) || candidate.cover < TUNNEL_MIN_ROOF_COVER) break;
+      endBoreExtension.push(candidate);
+    }
+    const borePath = [...startBoreExtension, ...path, ...endBoreExtension];
+
+    // Add a short extra terrain-collider guard beyond each lined portal. These
+    // two guard samples are not visible lining; they only prevent the 4 m
+    // terrain collision grid from leaving a lip at the entrance or exit.
+    const startCollisionGuard = [];
+    const endCollisionGuard = [];
+    for (let offset = 1; offset <= collisionGuardSamples; offset += 1) {
+      const candidate = samples[(indices[0] - startBoreExtension.length - offset + samples.length * 2) % samples.length];
+      if (isWaterApproach(candidate)) break;
+      startCollisionGuard.unshift(candidate);
+    }
+    for (let offset = 1; offset <= collisionGuardSamples; offset += 1) {
+      const candidate = samples[(indices[indices.length - 1] + endBoreExtension.length + offset) % samples.length];
+      if (isWaterApproach(candidate)) break;
+      endCollisionGuard.push(candidate);
+    }
+    const cutPath = [...startCollisionGuard, ...borePath, ...endCollisionGuard];
+    const start = borePath[0];
+    const end = borePath[borePath.length - 1];
     const id = `tunnel-${tunnels.length + 1}`;
     tunnels.push({
       id,
       startIndex: indices[0],
       endIndex: indices[indices.length - 1],
       length,
+      boreLength: routeDistanceForIndices(samples, borePath.map((sample) => sample.index)),
       minCover,
       maxCover,
       averageCover,
       sampleCount: path.length,
+      boreSampleCount: borePath.length,
       minHeadroom: TUNNEL_CLEAR_HEIGHT,
+      startBoreExtensionSamples: startBoreExtension.length,
+      endBoreExtensionSamples: endBoreExtension.length,
+      cutStartExtensionSamples: startCollisionGuard.length + startBoreExtension.length,
+      cutEndExtensionSamples: endCollisionGuard.length + endBoreExtension.length,
       path: Object.freeze(path),
+      borePath: Object.freeze(borePath),
       cutPath: Object.freeze(cutPath),
       start,
       end,
-      chunkKeys: Object.freeze([...new Set(path.slice(0, -1).map((point, index) => {
-        const next = path[index + 1];
+      chunkKeys: Object.freeze([...new Set(borePath.slice(0, -1).map((point, index) => {
+        const next = borePath[index + 1];
         return `${chunkIndex((point.x + next.x) * 0.5, TUNNEL_CHUNK_SIZE)}:${chunkIndex((point.z + next.z) * 0.5, TUNNEL_CHUNK_SIZE)}`;
       }))])
     });
@@ -197,7 +231,7 @@ function addQuad(geometry, origin, a, b, c, d, color) {
   geometry.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-function tunnelArch(sample, radius = TUNNEL_LINING_RADIUS, rise = TUNNEL_CLEAR_HEIGHT - 0.55, baseOffset = 0.55, divisions = 12) {
+function tunnelArch(sample, radius = TUNNEL_LINING_RADIUS, rise = TUNNEL_CLEAR_HEIGHT - 2.15, baseOffset = 2.15, divisions = 12) {
   const points = [];
   for (let index = 0; index <= divisions; index += 1) {
     const angle = (index / divisions) * Math.PI;
@@ -214,14 +248,14 @@ function tunnelArch(sample, radius = TUNNEL_LINING_RADIUS, rise = TUNNEL_CLEAR_H
 function tunnelSideBottom(sample, side, radius = TUNNEL_LINING_RADIUS) {
   return {
     x: sample.x + sample.normalX * side * radius,
-    y: sample.y + 0.18,
+    y: sample.y - 0.15,
     z: sample.z + sample.normalZ * side * radius
   };
 }
 
 function addTunnelPortal(geometry, origin, sample) {
-  const inner = tunnelArch(sample, TUNNEL_LINING_RADIUS, TUNNEL_CLEAR_HEIGHT - 0.55, 0.55, 16);
-  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 8.15, 0.55, 16);
+  const inner = tunnelArch(sample, TUNNEL_LINING_RADIUS, TUNNEL_CLEAR_HEIGHT - 2.15, 2.15, 16);
+  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 6.6, 2.15, 16);
   for (let index = 0; index < inner.length - 1; index += 1) {
     addQuad(
       geometry, origin,
@@ -264,7 +298,7 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
     colors: [],
     indices: [],
     segmentCount: 0,
-    openCutSegmentCount: 0,
+    boreSegmentCount: 0,
     liningSegmentCount: 0,
     liningPanelCount: 0,
     portalCount: 0,
@@ -274,7 +308,7 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
   };
 
   for (const tunnel of tunnels) {
-    const path = tunnel.path;
+    const path = tunnel.borePath ?? tunnel.path;
     if (!path || path.length < 2) continue;
     let includedTunnel = false;
 
@@ -314,7 +348,7 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
         geometry.liningPanelCount += 1;
       }
       geometry.liningSegmentCount += 1;
-      geometry.openCutSegmentCount += 1;
+      geometry.boreSegmentCount += 1;
 
       // Continuous cyan service strips sit just inside both shoulders.
       for (const side of [-1, 1]) {
@@ -337,8 +371,8 @@ export function buildTunnelChunkGeometry(tunnels, chunkX, chunkY, chunkZ, chunkS
 
       // Reinforced transverse ribs repeat every ~13 m along the tunnel.
       if (index % 4 === 0) {
-        const ribOuter = tunnelArch(a, TUNNEL_LINING_RADIUS + 0.28, TUNNEL_CLEAR_HEIGHT - 0.28, 0.52, 12);
-        const ribInner = tunnelArch(a, TUNNEL_LINING_RADIUS - 0.12, TUNNEL_CLEAR_HEIGHT - 0.58, 0.55, 12);
+        const ribOuter = tunnelArch(a, TUNNEL_LINING_RADIUS + 0.28, TUNNEL_CLEAR_HEIGHT - 2.08, 2.08, 12);
+        const ribInner = tunnelArch(a, TUNNEL_LINING_RADIUS - 0.12, TUNNEL_CLEAR_HEIGHT - 2.15, 2.15, 12);
         for (let ring = 0; ring < ribInner.length - 1; ring += 1) {
           addQuad(
             geometry, origin,
@@ -381,6 +415,6 @@ export function isTunnelSampleIndex(index, tunnels, sampleCount) {
     ? (index + 1) % sampleCount
     : index + 1;
   return tunnels.some((tunnel) =>
-    tunnel.path.some((sample) => sample.index === index || sample.index === nextIndex)
+    (tunnel.borePath ?? tunnel.path).some((sample) => sample.index === index || sample.index === nextIndex)
   );
 }
