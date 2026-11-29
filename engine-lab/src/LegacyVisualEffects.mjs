@@ -310,7 +310,9 @@ export class LegacyVisualEffects {
     this.outlinesEnabled = true;
     this.outlineMeshes = new Set();
     this.outlineSelectionGroups = [];
+    this.outlineInnerSelectionMeshes = [];
     this.vehicleOutlineLayer = null;
+    this.vehicleInnerOutlineLayer = null;
     this.tailMaterial = null;
     this.sunEnabled = true;
     this.atmosphereEnabled = true;
@@ -1365,11 +1367,25 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         { outlineMethod: Constants.OUTLINELAYER_SAMPLING_OCTADIRECTIONAL }
       );
       this.vehicleOutlineLayer.outlineColor = Color3.Black();
-      this.vehicleOutlineLayer.outlineThickness = 5.0;
+      this.vehicleOutlineLayer.outlineThickness = 2.5;
       this.vehicleOutlineLayer.occlusionStrength = 1.0;
       this.vehicleOutlineLayer.occlusionThreshold = 0.0001;
+
+      // The primary layer outlines the complete car as one silhouette. A
+      // second, finer layer traces only major painted/material panel groups,
+      // creating toon-style internal seams without outlining every triangle.
+      this.vehicleInnerOutlineLayer = new SelectionOutlineLayer(
+        "drivella-countach-inner-panel-outline",
+        this.scene,
+        { outlineMethod: Constants.OUTLINELAYER_SAMPLING_OCTADIRECTIONAL }
+      );
+      this.vehicleInnerOutlineLayer.outlineColor = Color3.Black();
+      this.vehicleInnerOutlineLayer.outlineThickness = 1.1;
+      this.vehicleInnerOutlineLayer.occlusionStrength = 1.0;
+      this.vehicleInnerOutlineLayer.occlusionThreshold = 0.0001;
     } catch (error) {
       this.vehicleOutlineLayer = null;
+      this.vehicleInnerOutlineLayer = null;
       this.recordError("vehicle screen-space outline", error);
     }
   }
@@ -1382,6 +1398,21 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     mesh.renderOutline = !this.vehicleOutlineLayer && this.outlinesEnabled;
     mesh.outlineWidth = 0.14;
     this.outlineMeshes.add(mesh);
+    const innerPanelNames = new Set([
+      "countach-bodyPaint",
+      "countach-bodyPlastic",
+      "countach-bodyBlack",
+      "countach-bodyMetal",
+      "countach-sideMirror_bodyPlastic",
+      "countach-frontDetail_detailRed",
+      "countach-frontDetail_bodyPlastic"
+    ]);
+    if (innerPanelNames.has(mesh.name)) {
+      this.outlineInnerSelectionMeshes.push(mesh);
+      if (this.vehicleInnerOutlineLayer && this.outlinesEnabled) {
+        this.vehicleInnerOutlineLayer.addSelection(mesh);
+      }
+    }
   }
 
   addVehicleOutlineGroup(meshes) {
@@ -1594,10 +1625,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         this.outlinesEnabled = value;
         if (this.vehicleOutlineLayer) {
           this.vehicleOutlineLayer.clearSelection();
+          this.vehicleInnerOutlineLayer?.clearSelection();
           if (value) {
             for (const group of this.outlineSelectionGroups) {
               const visibleGroup = group.filter((mesh) => !mesh.isDisposed?.());
               if (visibleGroup.length) this.vehicleOutlineLayer.addSelection(visibleGroup.length === 1 ? visibleGroup[0] : visibleGroup);
+            }
+            for (const mesh of this.outlineInnerSelectionMeshes) {
+              if (!mesh.isDisposed?.()) this.vehicleInnerOutlineLayer?.addSelection(mesh);
             }
           }
         }
@@ -1766,6 +1801,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineLayerReady: Boolean(this.vehicleOutlineLayer),
       vehicleOutlineWidth: this.vehicleOutlineLayer?.outlineThickness ?? this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
       vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
+      vehicleInnerOutlineLayerReady: Boolean(this.vehicleInnerOutlineLayer),
+      vehicleInnerOutlineMeshCount: this.outlineInnerSelectionMeshes.length,
+      vehicleInnerOutlineWidth: this.vehicleInnerOutlineLayer?.outlineThickness ?? 0,
       vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
       vehicleOutlineColor: this.vehicleOutlineLayer?.outlineColor
         ? [this.vehicleOutlineLayer.outlineColor.r, this.vehicleOutlineLayer.outlineColor.g, this.vehicleOutlineLayer.outlineColor.b]
