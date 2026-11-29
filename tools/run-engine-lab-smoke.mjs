@@ -849,25 +849,20 @@ try {
     discovered: expectedMusicNumbers,
     intentionallyMissing: expectedMissingMusic404Count
   }));
-  const expectedMusic404Count = [...musicProbeResponses.values()]
-    .filter((status) => status === 404).length;
-  const observed404ConsoleErrors = browserConsoleErrors.filter((message) =>
-    message.includes("404 Not Found")
-  );
-  // Chromium may surface fetch(HEAD) 404s as console errors even though the
-  // application handles those responses. Suppress only the exact count
-  // proven by the 1..20 music probe table; any additional 404 remains fatal.
-  if (observed404ConsoleErrors.length !== expectedMusic404Count) {
+  // Chromium may surface handled fetch(HEAD) 404s for the absent music
+  // slots as console errors. Suppress only the exact, pre-counted number;
+  // all other 404s and all other console errors remain fatal.
+  if (observed404ConsoleErrors.length !== expectedMissingMusic404Count) {
     throw new Error("Unexpected browser 404 count outside the verified music slots: "
       + JSON.stringify({
-        expectedMusic404Count,
+        expectedMissingMusic404Count,
         observed404ConsoleErrors: observed404ConsoleErrors.length,
         musicProbeResponses: [...musicProbeResponses.entries()]
       }));
   }
   let suppressedMusic404Count = 0;
   const unexpectedConsoleErrors = browserConsoleErrors.filter((message) => {
-    if (message.includes("404 Not Found") && suppressedMusic404Count < expectedMusic404Count) {
+    if (message.includes("404 Not Found") && suppressedMusic404Count < expectedMissingMusic404Count) {
       suppressedMusic404Count += 1;
       return false;
     }
@@ -875,9 +870,9 @@ try {
       && message.includes("A fatal error occurred during WebGPU creation/initialization");
     return !expectedWebGpuFallback;
   });
-  if (suppressedMusic404Count !== expectedMusic404Count) {
+  if (suppressedMusic404Count !== expectedMissingMusic404Count) {
     throw new Error("Not all expected missing music slots were accounted for: "
-      + JSON.stringify({ expectedMusic404Count, suppressedMusic404Count }));
+      + JSON.stringify({ expectedMissingMusic404Count, suppressedMusic404Count }));
   }
   if (unexpectedConsoleErrors.length) {
     throw new Error("Unexpected browser console errors: " + unexpectedConsoleErrors.join(" | "));
