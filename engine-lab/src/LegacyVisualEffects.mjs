@@ -127,15 +127,16 @@ vec3 vehicleInkOctDecode(vec2 encoded) {
 
 float vehicleInkSampleEdge(vec2 uv, vec3 centerNormal, float centerDepth) {
   vec4 sampleValue = texture2D(vehicleInkSampler, uv);
-  if (sampleValue.a < 0.015) return 1.0;
+  // The mask uses nearest sampling: alpha is genuine MSAA sample coverage,
+  // not a bilinear blend with unrelated neighbouring normals/depth values.
+  if (sampleValue.a < 0.50) return 1.0;
   vec3 packedValue = sampleValue.rgb / max(sampleValue.a, 0.015);
   vec3 neighbourNormal = vehicleInkOctDecode(packedValue.rg);
   float depthDelta = abs(centerDepth - packedValue.b);
   float normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
   float normalEdge = smoothstep(0.024, 0.20, normalDelta);
   float depthEdge = smoothstep(0.007, 0.032, depthDelta);
-  float coverageEdge = (1.0 - smoothstep(0.48, 0.98, sampleValue.a)) * 0.92;
-  return max(max(normalEdge, depthEdge), coverageEdge);
+  return max(normalEdge, depthEdge);
 }
 
 void main(void) {
@@ -143,15 +144,18 @@ void main(void) {
   vec4 center = texture2D(vehicleInkSampler, vUV);
   float edge = 0.0;
 
-  float centerCoverage = smoothstep(0.025, 0.50, center.a);
+  // Preserve the resolved MSAA coverage only as final edge opacity.
+  // Do not use partial coverage as another geometric edge signal.
+  float centerCoverage = smoothstep(0.04, 0.96, center.a);
   if (center.a >= 0.015 && outlineStrength > 0.001) {
     vec3 packedCenter = center.rgb / max(center.a, 0.015);
     vec3 centerNormal = vehicleInkOctDecode(packedCenter.rg);
     float centerDepth = packedCenter.b;
 
-    // Half-pixel taps use the linear MSAA-resolved mask to locate edge
-    // coverage between pixels instead of expanding the ink by a full pixel.
-    vec2 sampleOffset = texelSize * 0.5;
+    // Sample neighbouring mask texels with nearest filtering. MSAA supplies
+    // subpixel silhouette coverage; a 0.85 px radius restores a medium-weight
+    // contour without bilinear mixing of adjacent surface data.
+    vec2 sampleOffset = texelSize * 0.85;
     edge = max(edge, vehicleInkSampleEdge(vUV + vec2(sampleOffset.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(vUV - vec2(sampleOffset.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(vUV + vec2(0.0, sampleOffset.y), centerNormal, centerDepth));
@@ -163,7 +167,7 @@ void main(void) {
 
   }
 
-  float inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * outlineStrength * 0.68, 0.0, 0.68);
+  float inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * outlineStrength * 0.76, 0.0, 0.76);
   vec3 inkColor = vec3(0.004, 0.005, 0.008);
   gl_FragColor = vec4(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
@@ -189,7 +193,9 @@ fn vehicleInkOctDecode(encoded: vec2f) -> vec3f {
 
 fn vehicleInkSampleEdge(uv: vec2f, centerNormal: vec3f, centerDepth: f32) -> f32 {
   let sampleValue = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, uv, 0.0);
-  if (sampleValue.a < 0.015) {
+  // Nearest-sampled mask alpha is MSAA coverage. Treat low coverage as
+  // silhouette background rather than generating a second coverage outline.
+  if (sampleValue.a < 0.50) {
     return 1.0;
   }
   let packedValue = sampleValue.rgb / max(sampleValue.a, 0.015);
@@ -198,8 +204,7 @@ fn vehicleInkSampleEdge(uv: vec2f, centerNormal: vec3f, centerDepth: f32) -> f32
   let normalDelta = 1.0 - clamp(abs(dot(centerNormal, neighbourNormal)), 0.0, 1.0);
   let normalEdge = smoothstep(0.024, 0.20, normalDelta);
   let depthEdge = smoothstep(0.007, 0.032, depthDelta);
-  let coverageEdge = (1.0 - smoothstep(0.48, 0.98, sampleValue.a)) * 0.92;
-  return max(max(normalEdge, depthEdge), coverageEdge);
+  return max(normalEdge, depthEdge);
 }
 
 @fragment
@@ -208,15 +213,17 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let center = textureSampleLevel(vehicleInkSampler, vehicleInkSamplerSampler, fragmentInputs.vUV, 0.0);
   var edge = 0.0;
 
-  let centerCoverage = smoothstep(0.025, 0.50, center.a);
+  // MSAA coverage controls only final opacity, never a second edge signal.
+  let centerCoverage = smoothstep(0.04, 0.96, center.a);
   if (center.a >= 0.015 && uniforms.outlineStrength > 0.001) {
     let packedCenter = center.rgb / max(center.a, 0.015);
     let centerNormal = vehicleInkOctDecode(packedCenter.rg);
     let centerDepth = packedCenter.b;
 
-    // Half-pixel taps use the linear MSAA-resolved mask to locate edge
-    // coverage between pixels instead of expanding the ink by a full pixel.
-    let sampleOffset = uniforms.texelSize * 0.5;
+    // Nearest-sampled neighbouring texels keep normal/depth data discrete;
+    // MSAA provides subpixel silhouette coverage. 0.85 px is the middle
+    // ground between the former heavy contour and the overly thin half-pixel one.
+    let sampleOffset = uniforms.texelSize * 0.85;
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(sampleOffset.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV - vec2f(sampleOffset.x, 0.0), centerNormal, centerDepth));
     edge = max(edge, vehicleInkSampleEdge(fragmentInputs.vUV + vec2f(0.0, sampleOffset.y), centerNormal, centerDepth));
@@ -228,7 +235,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
   }
 
-  let inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * uniforms.outlineStrength * 0.68, 0.0, 0.68);
+  let inkAlpha = clamp(smoothstep(0.18, 0.70, edge) * centerCoverage * uniforms.outlineStrength * 0.76, 0.0, 0.76);
   let inkColor = vec3f(0.004, 0.005, 0.008);
   fragmentOutputs.color = vec4f(mix(sceneColor.rgb, inkColor, inkAlpha), sceneColor.a);
 }
@@ -521,7 +528,7 @@ export class LegacyVisualEffects {
     this.vehicleInkRenderPassCount = 0;
     this.vehicleInkDepthReference = 0;
     this.vehicleInkMsaaSamples = 1;
-    this.vehicleInkLinearSampling = true;
+    this.vehicleInkLinearSampling = false;
     this.vehicleInkMaterialsRestored = false;
     this.vehicleInkRestoreCount = 0;
     this.tailMaterial = null;
@@ -1602,7 +1609,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
           generateMipMaps: false,
           doNotChangeAspectRatio: true,
           type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
-          samplingMode: Texture.BILINEAR_SAMPLINGMODE,
+          samplingMode: Texture.NEAREST_SAMPLINGMODE,
           generateDepthBuffer: true,
           generateStencilBuffer: false,
           format: Constants.TEXTUREFORMAT_RGBA,
@@ -1619,6 +1626,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       this.vehicleInkMsaaSamples = Math.max(1, Math.min(4, maxSamples));
       this.vehicleInkRenderTarget.samples = this.vehicleInkMsaaSamples;
       this.vehicleInkMsaaSamples = this.vehicleInkRenderTarget.samples;
+      this.vehicleInkLinearSampling = false;
       this.vehicleInkRenderTarget.refreshRate = 1;
 
       this.vehicleInkRenderTarget.onBeforeRenderObservable.add(() => {
@@ -2076,8 +2084,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
       vehicleOutlineMsaaSamples: Number(this.vehicleInkMsaaSamples ?? 1),
       vehicleOutlineLinearSampling: Boolean(this.vehicleInkLinearSampling),
-      vehicleOutlineSampleRadiusPixels: 0.5,
-      vehicleOutlineInkOpacity: 0.68,
+      vehicleOutlineMaskSampling: "nearest-msaa-coverage",
+      vehicleOutlineSampleRadiusPixels: 0.85,
+      vehicleOutlineInkOpacity: 0.76,
       vehicleOutlineDepthReference: Number(this.vehicleInkDepthReference.toFixed(3)),
       vehicleOutlineRenderTargetReady: Boolean(this.vehicleInkRenderTarget?.isReady?.()),
       vehicleOutlinePostProcessCreated: Boolean(this.vehicleInkPostProcess),
