@@ -796,9 +796,9 @@ function createEnvironment(scene) {
         if (tunnelMesh) {
           payload.tunnelMesh = tunnelMesh;
           tunnelMeshes.set(chunk.key, tunnelMesh);
-          // Tunnel lining is a continuous open-ended arch, not a cap across the road.
-          // Terrain collision is removed from the bore and this shell safely
-          // bounds the vehicle from the roof and side walls.
+          // Keep the tunnel shell visual-only. The terrain collider has a bore
+          // gap and the asphalt mesh supplies the driving surface; this avoids
+          // introducing a separate Havok shape that could cap either portal.
         }
         const waterGeometry = buildHydrologyChunkGeometry(chunk.x, chunk.y, chunk.z, 128, terrainHeight);
         payload.hydrologyStats = {
