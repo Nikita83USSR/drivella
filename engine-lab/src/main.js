@@ -871,9 +871,9 @@ function createEnvironment(scene) {
           tunnelMeshes.set(chunk.key, tunnelMesh);
         }
 
-        // Separate walkable shoulder aprons support a vehicle immediately
-        // beyond the road mesh without adding a tunnel end cap or a full wall
-        // collider. Their static collider contains only floor strips.
+        // Separate walkable shoulder aprons meet the outside road shoulder.
+        // The hidden shell collider contains roof, sidewalls and floor strips,
+        // but deliberately has no end-cap triangles at either portal.
         const tunnelFloorMesh = createCombinedPropMesh(
           scene,
           `tunnel-floor-${chunk.x}-${chunk.y}-${chunk.z}`,
@@ -888,7 +888,7 @@ function createEnvironment(scene) {
         }
         const tunnelShellCollisionMesh = createCollisionMeshFromGeometry(
           scene,
-          `tunnel-floor-collider-${chunk.x}-${chunk.y}-${chunk.z}`,
+          `tunnel-shell-collider-${chunk.x}-${chunk.y}-${chunk.z}`,
           tunnelGeometry.collisionGeometry,
           roadOrigin,
           { tunnelShellCollider: true, floorSupportHalfWidth: tunnelGeometry.floorSupportHalfWidth }
@@ -998,6 +998,11 @@ function createEnvironment(scene) {
         tunnelFloorBody.dispose();
         tunnelShellBodies.delete(chunk.key);
       }
+      const tunnelShellBody = tunnelShellBodies.get(chunk.key);
+      if (tunnelShellBody) {
+        tunnelShellBody.dispose();
+        tunnelShellBodies.delete(chunk.key);
+      }
       if (payload?.tunnelShellCollisionMesh) {
         payload.tunnelShellCollisionMesh.dispose();
         tunnelShellCollisionMeshes.delete(chunk.key);
@@ -1008,6 +1013,8 @@ function createEnvironment(scene) {
       }
       labState.tunnelFloorMeshCount = tunnelFloorMeshes.size;
       labState.tunnelShellBodyCount = tunnelShellBodies.size;
+      labState.tunnelShellTriangleCount = [...tunnelShellCollisionMeshes.values()]
+        .reduce((sum, mesh) => sum + (mesh.metadata?.triangleCount ?? 0), 0);
       if (payload?.hydrologyStats) {
         labState.riverSegments = Math.max(0, labState.riverSegments - payload.hydrologyStats.riverSegments);
         labState.lakeTriangles = Math.max(0, labState.lakeTriangles - payload.hydrologyStats.lakeTriangles);
