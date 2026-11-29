@@ -698,6 +698,11 @@ export class LegacyVisualEffects {
     flareMaterial.alphaMode = Engine.ALPHA_ADD;
     flareMaterial.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
     flareMaterial.disableDepthWrite = true;
+    // Optical diffraction is a screen-facing lens effect, not a lit surface.
+    // Draw it over the source body mesh so the hood/bezel cannot hide the
+    // cross while the anchor still follows the physical projector transform.
+    // Engine.ALWAYS is supported by both Babylon WebGL and WebGPU depth states.
+    flareMaterial.depthFunction = Engine.ALWAYS;
     plane.material = flareMaterial;
     if (this.glowLayer) this.glowLayer.addExcludedMesh(plane);
     plane.renderingGroupId = 2;
@@ -966,7 +971,8 @@ export class LegacyVisualEffects {
         colorSource: item.sourceMaterial?.name ?? "",
         textureAttached: Boolean(expectedTexture)
           && item.flareMaterial?.diffuseTexture === expectedTexture
-          && item.flareMaterial?.emissiveTexture === null
+          && item.flareMaterial?.emissiveTexture === null,
+        renderOnTop: item.flareMaterial?.depthFunction === Engine.ALWAYS
       };
     });
   }
