@@ -5,12 +5,12 @@ export const TUNNEL_CHUNK_SIZE = 128;
 export const TUNNEL_CLEAR_WIDTH = 19.2;
 export const TUNNEL_CLEAR_HEIGHT = 7.15;
 export const TUNNEL_ROOF_MARGIN = 0.45;
-// Keep the bore open until a vehicle-sized vertical envelope is available.
-// The arch tapers to this clearance instead of ending at full-height cover.
 export const TUNNEL_VEHICLE_CLEARANCE = 2.5;
-export const TUNNEL_PORTAL_MIN_COVER = TUNNEL_VEHICLE_CLEARANCE + TUNNEL_ROOF_MARGIN;
-export const TUNNEL_COLLISION_EXIT_CLEARANCE = TUNNEL_VEHICLE_CLEARANCE;
 export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN;
+// The entrance opens only where the complete tunnel arch can fit. Collision
+// clearance remains vehicle-height farther out so the terrain cut still tapers safely.
+export const TUNNEL_PORTAL_MIN_COVER = TUNNEL_MIN_ROOF_COVER;
+export const TUNNEL_COLLISION_EXIT_CLEARANCE = TUNNEL_VEHICLE_CLEARANCE;
 export const TUNNEL_LINING_RADIUS = 9.6;
 export const TUNNEL_PORTAL_RADIUS = 11.4;
 export const TUNNEL_CORRIDOR_RADIUS = 12.4;
