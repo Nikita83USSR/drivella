@@ -53,6 +53,12 @@ const labState = {
   neonGlowReady: false,
   terrainGridChunks: 0,
   terrainGridMeshCount: 0,
+  terrainColliderMeshCount: 0,
+  terrainColliderBodyCount: 0,
+  terrainCollisionHoleChunks: 0,
+  terrainCollisionHoleTriangles: 0,
+  terrainColliderInvalidBodyCount: 0,
+  terrainColliderBindingValid: false,
   physicsReady: false,
   physicsMode: "initializing",
   frames: 0,
@@ -228,7 +234,16 @@ function createTerrainChunk(scene, chunkX, chunkY, chunkZ, chunkSize, material) 
   collisionMesh.isVisible = false;
   collisionMesh.visibility = 0;
   collisionMesh.isPickable = false;
-  collisionMesh.metadata = { spatialChunk: true, terrainCollider: true, chunkX, chunkY, chunkZ };
+  collisionMesh.metadata = {
+    spatialChunk: true,
+    terrainCollider: true,
+    terrainCollisionTriangleCount: collisionIndices.length / 3,
+    terrainFullTriangleCount: indices.length / 3,
+    tunnelHoleTriangleCount: (indices.length - collisionIndices.length) / 3,
+    chunkX,
+    chunkY,
+    chunkZ
+  };
 
   return { terrainMesh: terrain, collisionMesh };
 }
@@ -686,7 +701,7 @@ function createEnvironment(scene) {
   shoreMaterial.useVertexColors = true;
   shoreMaterial.backFaceCulling = false;
 
-  const terrainMeshes = new Map();
+  const terrainCollisionMeshes = new Map();
   const terrainGridMeshes = new Map();
   const terrainBodies = new Map();
   const biomeMeshes = new Map();
@@ -716,7 +731,7 @@ function createEnvironment(scene) {
         const mesh = terrainChunk.terrainMesh;
         payload.terrainMesh = mesh;
         payload.terrainCollisionMesh = terrainChunk.collisionMesh;
-        terrainMeshes.set(chunk.key, mesh);
+        terrainCollisionMeshes.set(chunk.key, terrainChunk.collisionMesh);
         const terrainGrid = createTerrainGridChunk(scene, chunk.x, chunk.y, chunk.z, 128, terrainGridMinorMaterial, terrainGridMajorMaterial, roadGridMask);
         payload.terrainGrid = terrainGrid;
         terrainGridMeshes.set(chunk.key, terrainGrid);
@@ -826,8 +841,13 @@ function createEnvironment(scene) {
           rockBodies.set(chunk.key, rockBody);
         }
         if (scene.getPhysicsEngine()) {
-          const body = addPhysicalProbe(scene, payload.terrainCollisionMesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
+          const collisionMesh = payload.terrainCollisionMesh;
+          if (collisionMesh?.metadata?.terrainCollider !== true) {
+            throw new Error(`Terrain chunk ${chunk.key} has no dedicated collision mesh.`);
+          }
+          const body = addPhysicalProbe(scene, collisionMesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
           terrainBodies.set(chunk.key, body);
+          updateTerrainCollisionDiagnostics();
         }
       }
       return payload;
@@ -902,11 +922,12 @@ function createEnvironment(scene) {
         payload.biome.rockMesh?.dispose();
         biomeMeshes.delete(chunk.key);
       }
-      if (payload?.terrainCollisionMesh) payload.terrainCollisionMesh.dispose();
-      if (payload?.terrainMesh) {
-        payload.terrainMesh.dispose();
-        terrainMeshes.delete(chunk.key);
+      if (payload?.terrainCollisionMesh) {
+        payload.terrainCollisionMesh.dispose();
+        terrainCollisionMeshes.delete(chunk.key);
       }
+      if (payload?.terrainMesh) payload.terrainMesh.dispose();
+      updateTerrainCollisionDiagnostics();
     }
   });
   chunkManager.update({ x: 0, y: 0, z: 0 });
@@ -919,7 +940,7 @@ function createEnvironment(scene) {
   scene.imageProcessingConfiguration.exposure = 1.18;
   scene.imageProcessingConfiguration.contrast = 1.12;
 
-  return { camera, sun, neonGlow, roadMaterial, chunkManager, terrainMeshes, terrainGridMeshes, terrainBodies, biomeMeshes, rockBodies, roadSamples, roadStats, roadFurnitureStats, hydrologyStats, bridgeClassification, tunnels, tunnelStats, tunnelSpatialStats, tunnelMeshes, waterMeshes, shoreMeshes, roadMeshes, roadMarkingMeshes, roadCurbMeshes, roadFurnitureMeshes, roadBodies };
+  return { camera, sun, neonGlow, roadMaterial, chunkManager, terrainCollisionMeshes, terrainGridMeshes, terrainBodies, biomeMeshes, rockBodies, roadSamples, roadStats, roadFurnitureStats, hydrologyStats, bridgeClassification, tunnels, tunnelStats, tunnelSpatialStats, tunnelMeshes, waterMeshes, shoreMeshes, roadMeshes, roadMarkingMeshes, roadCurbMeshes, roadFurnitureMeshes, roadBodies };
 }
 
 function addPhysicalProbe(scene, mesh, mass, shape, options = {}) {
@@ -930,11 +951,30 @@ function addPhysicalProbe(scene, mesh, mass, shape, options = {}) {
   }, scene);
 }
 
+function updateTerrainCollisionDiagnostics() {
+  if (!terrainCollisionMeshes || !terrainBodies) return;
+  const meshes = [...terrainCollisionMeshes.values()];
+  const holeMeshes = meshes.filter((mesh) => (mesh.metadata?.tunnelHoleTriangleCount ?? 0) > 0);
+  const invalidBodyKeys = [...terrainBodies.keys()].filter((key) =>
+    terrainCollisionMeshes.get(key)?.metadata?.terrainCollider !== true
+  );
+  labState.terrainColliderMeshCount = meshes.length;
+  labState.terrainColliderBodyCount = terrainBodies.size;
+  labState.terrainCollisionHoleChunks = holeMeshes.length;
+  labState.terrainCollisionHoleTriangles = holeMeshes.reduce(
+    (sum, mesh) => sum + mesh.metadata.tunnelHoleTriangleCount, 0
+  );
+  labState.terrainColliderInvalidBodyCount = invalidBodyKeys.length;
+  labState.terrainColliderBindingValid = meshes.length > 0
+    && terrainBodies.size === meshes.length
+    && invalidBodyKeys.length === 0;
+}
+
 let engine;
 let scene;
 let camera;
 let chunkManager;
-let terrainMeshes;
+let terrainCollisionMeshes;
 let terrainGridMeshes;
 let terrainBodies;
 let biomeMeshes;
@@ -1004,12 +1044,16 @@ async function enableHavokPhysics() {
     // Babylon Engine deterministic lockstep advances this scene in bounded
     // 60 Hz simulation steps. Havok and VehicleController share the same step;
     // at most four catch-up steps can run for one rendered frame.
-    for (const [key, mesh] of terrainMeshes) {
+    for (const [key, mesh] of terrainCollisionMeshes) {
+      if (mesh?.metadata?.terrainCollider !== true) {
+        throw new Error(`Havok terrain binding rejected non-collider mesh for chunk ${key}.`);
+      }
       if (!terrainBodies.has(key)) {
         const body = addPhysicalProbe(scene, mesh, 0, PhysicsShapeType.MESH, { friction: 0.96, restitution: 0.02 });
         terrainBodies.set(key, body);
       }
     }
+    updateTerrainCollisionDiagnostics();
     for (const [key, props] of biomeMeshes) {
       if (props.rockMesh && !rockBodies.has(key)) {
         const body = addPhysicalProbe(scene, props.rockMesh, 0, PhysicsShapeType.MESH, { friction: 0.88, restitution: 0.04 });
@@ -1218,7 +1262,7 @@ async function boot() {
     labState.legacyEffects = visualEffects.getStatus();
     wireVisualEffectsControls();
     chunkManager = environment.chunkManager;
-    terrainMeshes = environment.terrainMeshes;
+    terrainCollisionMeshes = environment.terrainCollisionMeshes;
     terrainGridMeshes = environment.terrainGridMeshes;
     terrainBodies = environment.terrainBodies;
     biomeMeshes = environment.biomeMeshes;
@@ -1327,7 +1371,7 @@ async function boot() {
         if(!lastVehicleChunkPosition||Vector3.Distance(player,lastVehicleChunkPosition)>18){chunkManager.update(player);lastVehicleChunkPosition=player.clone();}
         const spatial=chunkManager.getStats();
         labState.spatial = spatial;
-        const terrainLayers = [...new Set([...terrainMeshes.values()].map((mesh) => mesh.metadata.chunkY))].sort((a, b) => a - b);
+        const terrainLayers = [...new Set([...terrainCollisionMeshes.values()].map((mesh) => mesh.metadata.chunkY))].sort((a, b) => a - b);
         labState.roadChunks = roadMeshes.size;
         labState.roadFurnitureChunks = roadFurnitureMeshes.size;
         labState.waterChunks = waterMeshes.size;
@@ -1354,7 +1398,7 @@ async function boot() {
         labState.biomeDistribution = biomeDistribution;
         labState.roadCurbChunks = roadCurbMeshes.size;
         labState.roadMarkingChunks = roadMarkingMeshes.size;
-        worldMeta.textContent = `XYZ chunks: ${spatial.activeCount} · terrain: ${terrainMeshes.size} patches · Y layers ${terrainLayers.join("/") || "—"} · ${Object.values(spatial.axisCoverage).every(Boolean) ? "6/6 directions" : "coverage check pending"}`;
+        worldMeta.textContent = `XYZ chunks: ${spatial.activeCount} · terrain: ${terrainCollisionMeshes.size} patches · Y layers ${terrainLayers.join("/") || "—"} · ${Object.values(spatial.axisCoverage).every(Boolean) ? "6/6 directions" : "coverage check pending"}`;
         roadMeta.textContent = `Road: ${roadMeshes.size} chunks · neon fence ${roadCurbMeshes.size} · white markings ${roadMarkingMeshes.size} · ${Math.round(roadStats.length)} m · transitions ${labState.roadTransitionSegments} · drains ${labState.roadDrainageSegments} · fenced drop zones ${labState.roadGuardrailSegments}`;
         biomeMeta.textContent = `Biomes: ${biomeTypes.slice(0, 4).join("/") || "preparing"} · ${biomeTotals.trees} trees · ${biomeTotals.rocks} rocks`;
       }
