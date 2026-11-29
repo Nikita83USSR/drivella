@@ -153,7 +153,7 @@ assert.equal(normalStability.enabled,true);
 assert.equal(normalStability.active,false,
   "Normal steering with no excess yaw or lateral slip must not trigger stability braking.");
 const oversteerStability=calculateStabilityControl({
-  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:1.5,
+  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:-.5,
   lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:false
 });
 assert.equal(oversteerStability.enabled,true);
@@ -162,7 +162,7 @@ assert.ok(oversteerStability.brakeForce>0&&oversteerStability.brakeForce<=1800);
 assert.equal(oversteerStability.brakeSide,1,
   "Excess negative yaw error must brake the right side to create a correcting yaw moment.");
 const handbrakeStability=calculateStabilityControl({
-  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:1.5,
+  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:-.5,
   lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:true
 });
 assert.equal(handbrakeStability.enabled,false);
