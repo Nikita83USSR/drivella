@@ -2076,6 +2076,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineShaderLanguage: this.vehicleInkShaderLanguage ?? "unavailable",
       vehicleOutlineMsaaSamples: Number(this.vehicleInkMsaaSamples ?? 1),
       vehicleOutlineLinearSampling: Boolean(this.vehicleInkLinearSampling),
+      vehicleOutlineSampleRadiusPixels: 0.5,
+      vehicleOutlineInkOpacity: 0.68,
       vehicleOutlineDepthReference: Number(this.vehicleInkDepthReference.toFixed(3)),
       vehicleOutlineRenderTargetReady: Boolean(this.vehicleInkRenderTarget?.isReady?.()),
       vehicleOutlinePostProcessCreated: Boolean(this.vehicleInkPostProcess),
