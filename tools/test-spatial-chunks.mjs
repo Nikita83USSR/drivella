@@ -289,6 +289,27 @@ console.log("ROAD GRADE METRICS", JSON.stringify({ ...roadStats, profile: roadPr
 assert.ok(roadProfileStats.maxGrade <= 0.2001, "terrain corridor must enforce the 20% max road grade");
 assert.ok(roadStats.maxGrade <= 0.201, "the asphalt profile must follow the grade-limited terrain corridor");
 assert.ok(distanceToMainRoute(0, 0) < 0.1, "start/finish must match the shared world route layout");
+
+// Every collidable biome rock must clear the full road/vehicle envelope by
+// its generated footprint. Large alpine rocks previously extended into the
+// 15 m placement exclusion and could block open tunnel portals.
+let checkedRoadsideRocks = 0;
+for (const key of roadStats.chunkKeys) {
+  const [chunkX, chunkZ] = key.split(":").map(Number);
+  const seed = (Math.imul(chunkX, 73856093) ^ Math.imul(chunkZ, 19349663)) >>> 0;
+  const placements = generateBiomePlacements(chunkX, chunkZ, 128, seed, "high");
+  for (const rock of placements.rocks) {
+    const worldX = chunkX * 128 + rock.x;
+    const worldZ = chunkZ * 128 + rock.z;
+    const routeDistance = distanceToMainRoute(worldX, worldZ);
+    const maximumHorizontalRadius = rock.size * rock.scale * 0.92 * 1.2;
+    const requiredDistance = ROAD_HALF_WIDTH + 1.35 + 1.0 + maximumHorizontalRadius;
+    assert.ok(routeDistance >= requiredDistance - 0.01,
+      `collidable rock at ${worldX.toFixed(1)},${worldZ.toFixed(1)} overlaps the road envelope: distance=${routeDistance.toFixed(2)}, required=${requiredDistance.toFixed(2)}`);
+    checkedRoadsideRocks += 1;
+  }
+}
+console.log("ROAD ROCK COLLISION CLEARANCE PASS", JSON.stringify({ checkedRoadsideRocks, roadChunks: roadStats.chunkKeys.length }));
 assert.ok(roadStats.chunkKeys.length >= 8, "the circuit must traverse several world chunks");
 const roadFurnitureStats = getRoadFurnitureStats(roadSamplesA);
 assert.ok(roadFurnitureStats.transitionSegments > 0, "cached road edge statistics must identify cut/fill sections");
