@@ -1190,8 +1190,14 @@ function wireVisualEffectsControls() {
 }
 
 async function createRenderer() {
-  try {
-    if ("gpu" in navigator) {
+  // WebGPU remains experimental until the screen-space vehicle ink passes
+  // have been verified on real Chrome GPU drivers. Some browser/driver pairs
+  // can stall during device initialization or multisampled render-target setup.
+  // Keep the published game on the browser-tested WebGL path by default;
+  // opt in to WebGPU explicitly with ?renderer=webgpu for diagnostics.
+  const requestedRenderer = new URLSearchParams(location.search).get("renderer");
+  if (requestedRenderer === "webgpu" && "gpu" in navigator) {
+    try {
       const webgpu = new WebGPUEngine(canvas, {
         antialias: true,
         adaptToDeviceRatio: true,
@@ -1201,10 +1207,10 @@ async function createRenderer() {
         timeStep: 1 / 60
       });
       await webgpu.initAsync();
-      return { engine: webgpu, label: "WebGPU" };
+      return { engine: webgpu, label: "WebGPU (experimental)" };
+    } catch (error) {
+      console.warn("Experimental WebGPU failed; falling back to WebGL.", error);
     }
-  } catch (error) {
-    console.info("WebGPU unavailable; switching to WebGL.", error);
   }
 
   const webgl = new Engine(canvas, true, {
