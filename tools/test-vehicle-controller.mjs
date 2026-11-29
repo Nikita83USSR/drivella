@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionTravel, calculatePitchStabilityTorque, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -139,10 +139,40 @@ const driveRampSecond=smoothDriveForce(driveRampFirst,8600,1/60);
 const driveRampRelease=smoothDriveForce(driveRampSecond,0,1/60);
 assert.ok(driveRampFirst>0&&driveRampFirst<8600&&driveRampSecond>driveRampFirst&&driveRampRelease<driveRampSecond,
   "RWD torque must ramp smoothly in both directions instead of stepping instantly.");
+const tractionLimited=calculateTractionLimitedDrive(4300,1800,3200);
+assert.ok(tractionLimited>0&&tractionLimited<4300);
+assert.ok(Math.hypot(tractionLimited,1800)<=3200*.92+1e-8,
+  "Traction control must keep rear drive force inside the remaining tyre friction circle.");
+assert.equal(calculateTractionLimitedDrive(1000,0,3200),1000,
+  "Traction control must leave available grip unused rather than reduce healthy drive.");
+const normalStability=calculateStabilityControl({
+  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:12*Math.tan(.22)/rig.wheelbase,
+  lateralSpeed:0,wheelbase:rig.wheelbase,handbrake:false
+});
+assert.equal(normalStability.enabled,true);
+assert.equal(normalStability.active,false,
+  "Normal steering with no excess yaw or lateral slip must not trigger stability braking.");
+const oversteerStability=calculateStabilityControl({
+  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:1.5,
+  lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:false
+});
+assert.equal(oversteerStability.enabled,true);
+assert.equal(oversteerStability.active,true);
+assert.ok(oversteerStability.brakeForce>0&&oversteerStability.brakeForce<=1800);
+assert.equal(oversteerStability.brakeSide,1,
+  "Excess negative yaw error must brake the right side to create a correcting yaw moment.");
+const handbrakeStability=calculateStabilityControl({
+  speed:12,forwardSpeed:12,steerAngle:.22,yawRate:1.5,
+  lateralSpeed:2,wheelbase:rig.wheelbase,handbrake:true
+});
+assert.equal(handbrakeStability.enabled,false);
+assert.equal(handbrakeStability.brakeForce,0,
+  "Holding the handbrake must disable ESC so the rear axle can intentionally rotate.");
+
 console.log("HARD SUSPENSION / PITCH DAMPING PASS",JSON.stringify({
   staticSuspensionLoad,upwardSuspensionLoad,downwardSuspensionLoad,
   pitchTorque:calculatePitchStabilityTorque(.10,0),
-  driveRamp:[driveRampFirst,driveRampSecond,driveRampRelease]
+  driveRamp:[driveRampFirst,driveRampSecond,driveRampRelease],tractionLimited,normalStability,oversteerStability,handbrakeStability
 }));
 
 const right = calculateAckermannAngles(0.7, rig.wheelbase, rig.track);
