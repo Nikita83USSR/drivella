@@ -35,3 +35,109 @@ button:disabled { opacity: .42; cursor: wait; }
 .fx-panel input { width: 16px; height: 16px; accent-color: #31c7ff; }
 .fx-panel p { margin: 9px 0 0; color: #7892b7; font-size: 9px; }
 @media (max-width: 680px) { .fx-panel { right: 12px; bottom: 112px; width: min(290px, calc(100vw - 24px)); } .button-row { flex-wrap: wrap; } }
+
+
+/* Restored chase-camera and sound controls. */
+.drive-panel {
+  position: fixed;
+  z-index: 4;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(76px, env(safe-area-inset-bottom));
+  width: min(326px, calc(100vw - 44px));
+  padding: 13px 15px 11px;
+  border: 1px solid rgba(111, 220, 255, .22);
+  border-radius: 9px;
+  background: rgba(5, 11, 25, .82);
+  box-shadow: 0 14px 40px rgba(0,0,0,.3), inset 0 0 22px rgba(56,150,255,.035);
+  backdrop-filter: blur(14px);
+}
+.drive-panel-heading {
+  margin-bottom: 8px;
+  color: #64dfff;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .16em;
+}
+.camera-control-row {
+  display: grid;
+  grid-template-columns: 35px 1fr 35px;
+  align-items: center;
+  gap: 7px;
+}
+.camera-control-row strong {
+  overflow: hidden;
+  color: #f0f8ff;
+  font-size: 10px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: .08em;
+}
+.camera-control-row button {
+  min-height: 29px;
+  padding: 0;
+  color: #84eaff;
+  font-size: 20px;
+}
+.music-status {
+  min-height: 27px;
+  display: flex;
+  align-items: center;
+  margin-top: 5px;
+  padding: 5px 1px;
+  color: #a4efff;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-button-row {
+  display: flex;
+  gap: 6px;
+}
+.drive-button-row button {
+  flex: 1;
+  min-height: 31px;
+  padding: 0 6px;
+  font-size: 9px;
+  letter-spacing: .04em;
+}
+.volume-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 7px;
+  color: #96aeca;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+.volume-row input {
+  width: 100%;
+  accent-color: #42d9ff;
+}
+.drive-panel-hint {
+  margin-top: 7px;
+  color: #5e7798;
+  font-size: 7px;
+  letter-spacing: .12em;
+  text-align: right;
+}
+@media (max-width: 680px) {
+  .drive-panel {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    padding: 10px 12px 8px;
+  }
+  .controls {
+    bottom: 235px;
+    width: min(310px, calc(100vw - 24px));
+  }
+  .drive-panel-hint { display: none; }
+  .volume-row { margin-top: 4px; }
+}
