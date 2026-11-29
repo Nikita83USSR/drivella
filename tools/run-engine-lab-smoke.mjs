@@ -194,10 +194,17 @@ try {
         && effects?.vehicleOutlineDepthReference > 0
         && effects?.vehicleOutlineMsaaSamples >= 2
         && effects?.vehicleOutlineMsaaSamples <= 4
+        && effects?.vehicleOutlineNormalDepthSamples === 1
+        && effects?.vehicleOutlineCoverageTargetReady === true
+        && effects?.vehicleOutlineCoverageRenderListCount === effects?.vehicleOutlineMeshCount
+        && effects?.vehicleOutlineCoveragePassCount > 0
         && effects?.vehicleOutlineLinearSampling === false
-        && effects?.vehicleOutlineMaskSampling === "nearest-msaa-coverage"
-        && effects?.vehicleOutlineSampleRadiusPixels === 0.85
-        && effects?.vehicleOutlineInkOpacity === 0.76
+        && effects?.vehicleOutlineMaskSampling === "nearest-normal-depth+separate-msaa-coverage"
+        && effects?.vehicleOutlineSampleRadiusPixels === 0.92
+        && effects?.vehicleOutlineInkOpacity === 0.84
+        && effects?.vehicleMirrorMeshCount === 2
+        && effects?.vehicleMirrorMeshNames?.includes("countach-sideMirror_bodyPlastic")
+        && effects?.vehicleMirrorMeshNames?.includes("countach-sideMirror_bodyPlastic-left")
         && effects?.vehicleOutlineRenderTargetReady === true
         && effects?.vehicleOutlinePostProcessCreated === true
         && effects?.vehicleOutlinePostProcessReady === true
@@ -210,7 +217,7 @@ try {
         && effects?.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-R")
         && effects?.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length === 4
         && effects?.vehicleOutlineRenderPassCount > 0
-        && effects?.vehicleOutlineMaterialRestoreCount >= effects?.vehicleOutlineMeshCount
+        && effects?.vehicleOutlineMaterialRestoreCount >= effects?.vehicleOutlineMeshCount * 2
         && effects?.vehicleOutlineMaterialsRestored === true
         && effects?.vehicleOutlinePendingMaterialRestoreCount === 0
         && effects?.vehicleOutlineLegacyRenderPassMeshCount === 0
@@ -332,10 +339,17 @@ try {
       || illuminatedHeadlights.vehicleOutlineDepthReference <= 0
       || illuminatedHeadlights.vehicleOutlineMsaaSamples < 2
       || illuminatedHeadlights.vehicleOutlineMsaaSamples > 4
+      || illuminatedHeadlights.vehicleOutlineNormalDepthSamples !== 1
+      || illuminatedHeadlights.vehicleOutlineCoverageTargetReady !== true
+      || illuminatedHeadlights.vehicleOutlineCoverageRenderListCount !== illuminatedHeadlights.vehicleOutlineMeshCount
+      || illuminatedHeadlights.vehicleOutlineCoveragePassCount <= 0
       || illuminatedHeadlights.vehicleOutlineLinearSampling !== false
-      || illuminatedHeadlights.vehicleOutlineMaskSampling !== "nearest-msaa-coverage"
-      || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.85
-      || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.76
+      || illuminatedHeadlights.vehicleOutlineMaskSampling !== "nearest-normal-depth+separate-msaa-coverage"
+      || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.92
+      || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.84
+      || illuminatedHeadlights.vehicleMirrorMeshCount !== 2
+      || !illuminatedHeadlights.vehicleMirrorMeshNames?.includes("countach-sideMirror_bodyPlastic")
+      || !illuminatedHeadlights.vehicleMirrorMeshNames?.includes("countach-sideMirror_bodyPlastic-left")
       || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
@@ -348,7 +362,7 @@ try {
       || !illuminatedHeadlights.vehicleOutlineMeshNames?.includes("countach-popup-hood-cap-R")
       || illuminatedHeadlights.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length !== 4
       || illuminatedHeadlights.vehicleOutlineRenderPassCount <= 0
-      || illuminatedHeadlights.vehicleOutlineMaterialRestoreCount < illuminatedHeadlights.vehicleOutlineMeshCount
+      || illuminatedHeadlights.vehicleOutlineMaterialRestoreCount < illuminatedHeadlights.vehicleOutlineMeshCount * 2
       || illuminatedHeadlights.vehicleOutlineMaterialsRestored !== true
       || illuminatedHeadlights.vehicleOutlinePendingMaterialRestoreCount !== 0
       || illuminatedHeadlights.vehicleOutlineLegacyRenderPassMeshCount !== 0
