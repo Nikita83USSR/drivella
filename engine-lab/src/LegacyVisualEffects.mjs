@@ -953,11 +953,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const vehicle = this.vehicle;
     const localCenter = (mesh) => {
       mesh?.computeWorldMatrix?.(true);
-      // BoundingBox.center is already in world space. These anchors are stored
-      // in the source mesh's local frame and transformed exactly once below,
-      // so using center here applies the source transform twice and lifts the
-      // diffraction stars away from the actual lamp lenses.
-      const center = mesh?.getBoundingInfo?.()?.boundingBox?.centerLocal;
+      // Babylon's BoundingBox.center is the local-space centre;
+      // centerWorld is the transformed world-space value. Keep the anchor
+      // local here because updateLampFlares applies the source world matrix.
+      const center = mesh?.getBoundingInfo?.()?.boundingBox?.center;
       return center?.clone?.() ?? Vector3.Zero();
     };
 
