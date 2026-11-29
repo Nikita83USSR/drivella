@@ -48,8 +48,30 @@ const toonCreaseMeshNames = new Set([
   "countach-bodyPaint",
   "countach-bodyPlastic",
   "countach-bodyBlack",
-  "countach-bodyMetal"
+  "countach-bodyMetal",
+  "countach-glass"
 ]);
+
+// These are separate moving or decorative pieces, not part of the continuous
+// body silhouette. Outlining them creates dark seams under closed pop-up lamps
+// and around small bumper optics.
+const isVehicleOutlineExcludedMesh = (mesh) => {
+  const name = String(mesh?.name ?? "");
+  const metadata = mesh?.metadata ?? {};
+  return Boolean(
+    metadata.headlightCap
+    || metadata.headlightOptic
+    || metadata.vehicleSignal
+    || metadata.vehicleSignalFrame
+    || metadata.vehicleFogLamp
+    || metadata.vehicleFogLampFrame
+  )
+    || name.startsWith("countach-frontDetail_")
+    || name === "countach-frontLowerPaint"
+    || name.startsWith("countach-bodyTailSignal");
+};
+
+const isVehicleTyreOutlineMesh = (mesh) => /_(?:front|rear)_tyre$/.test(String(mesh?.name ?? ""));
 
 class RoadHeadlightMaterialPlugin extends MaterialPluginBase {
   constructor(material, getState) {
@@ -1281,8 +1303,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       const bodyOutlineGroup = [];
       for (const mesh of vehicle.bodyRoot?.getChildMeshes?.() ?? []) {
         this.registerShadowReceiver(mesh);
-        this.applyVehicleOutline(mesh);
-        bodyOutlineGroup.push(mesh);
         if (mesh.metadata?.headlightOptic && mesh.metadata.headlightPart === "projector-core") {
           this.headlampGlowMeshes.push(mesh);
           this.headlampProjectorMeshes.set(mesh.metadata.headlightSide === "L" ? -1 : 1, mesh);
@@ -1290,13 +1310,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         if (mesh.material === vehicle.materials?.get?.("bodyTail")) {
           this.tailLampMesh = mesh;
         }
+        if (isVehicleOutlineExcludedMesh(mesh)) continue;
+        this.applyVehicleOutline(mesh);
+        bodyOutlineGroup.push(mesh);
       }
       this.addVehicleOutlineGroup(bodyOutlineGroup);
       for (const pivot of vehicle.wheelPivots?.values?.() ?? []) {
-        const wheelOutlineGroup = pivot.getChildMeshes?.() ?? [];
-        for (const mesh of wheelOutlineGroup) {
+        const wheelOutlineGroup = [];
+        for (const mesh of pivot.getChildMeshes?.() ?? []) {
           this.registerShadowReceiver(mesh);
+          // The tyre carries the wheel silhouette. Rim and extra-detail meshes
+          // remain fully rendered but do not draw overlapping internal ink.
+          if (!isVehicleTyreOutlineMesh(mesh)) continue;
           this.applyVehicleOutline(mesh);
+          wheelOutlineGroup.push(mesh);
         }
         this.addVehicleOutlineGroup(wheelOutlineGroup);
       }
@@ -1387,8 +1414,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       );
       this.vehicleOutlineLayer.outlineColor = Color3.Black();
       this.vehicleOutlineLayer.outlineThickness = 2.5;
+      this.vehicleOutlineLayer.useDepthOcclusion = true;
       this.vehicleOutlineLayer.occlusionStrength = 1.0;
-      this.vehicleOutlineLayer.occlusionThreshold = 0.0001;
+      this.vehicleOutlineLayer.occlusionThreshold = 0.00002;
 
       // The primary layer outlines the complete car as one silhouette. A
       // second, finer layer traces only major painted/material panel groups,
@@ -1400,8 +1428,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       );
       this.vehicleInnerOutlineLayer.outlineColor = Color3.Black();
       this.vehicleInnerOutlineLayer.outlineThickness = 1.1;
+      this.vehicleInnerOutlineLayer.useDepthOcclusion = true;
       this.vehicleInnerOutlineLayer.occlusionStrength = 1.0;
-      this.vehicleInnerOutlineLayer.occlusionThreshold = 0.0001;
+      this.vehicleInnerOutlineLayer.occlusionThreshold = 0.00002;
     } catch (error) {
       this.vehicleOutlineLayer = null;
       this.vehicleInnerOutlineLayer = null;
@@ -1828,10 +1857,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       vehicleOutlineLayerReady: Boolean(this.vehicleOutlineLayer),
       vehicleOutlineWidth: this.vehicleOutlineLayer?.outlineThickness ?? this.outlineMeshes.values().next().value?.outlineWidth ?? 0,
       vehicleOutlineOcclusionStrength: Number(this.vehicleOutlineLayer?.occlusionStrength ?? 0),
+      vehicleOutlineOcclusionEnabled: Boolean(this.vehicleOutlineLayer?.useDepthOcclusion),
+      vehicleOutlineOcclusionThreshold: Number(this.vehicleOutlineLayer?.occlusionThreshold ?? 0),
+      vehicleOutlineMeshNames: [...this.outlineMeshes].map((mesh) => mesh.name).sort(),
       vehicleInnerOutlineLayerReady: Boolean(this.vehicleInnerOutlineLayer),
       vehicleInnerOutlineMeshCount: this.outlineInnerSelectionMeshes.length,
       vehicleInnerOutlineMeshNames: this.outlineInnerSelectionMeshes.map((mesh) => mesh.name).sort(),
       vehicleInnerOutlineWidth: this.vehicleInnerOutlineLayer?.outlineThickness ?? 0,
+      vehicleInnerOutlineOcclusionEnabled: Boolean(this.vehicleInnerOutlineLayer?.useDepthOcclusion),
+      vehicleInnerOutlineOcclusionThreshold: Number(this.vehicleInnerOutlineLayer?.occlusionThreshold ?? 0),
       vehicleOutlineLegacyRenderPassMeshCount: [...this.outlineMeshes].filter((mesh) => Boolean(mesh.renderOutline)).length,
       vehicleOutlineColor: this.vehicleOutlineLayer?.outlineColor
         ? [this.vehicleOutlineLayer.outlineColor.r, this.vehicleOutlineLayer.outlineColor.g, this.vehicleOutlineLayer.outlineColor.b]
