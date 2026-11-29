@@ -749,8 +749,8 @@ var textureSamplerSampler: sampler;
 var textureSampler: texture_2d<f32>;
 uniform screenAspect: f32;
 uniform opticsEnabled: f32;
-${sourceNames.map((name) => "uniform " + name + ": vec4f;").join("\\n")}
-${colorNames.map((name) => "uniform " + name + ": vec3f;").join("\\n")}
+${sourceNames.map((name) => "uniform " + name + ": vec4f;").join("\n")}
+${colorNames.map((name) => "uniform " + name + ": vec3f;").join("\n")}
 
 fn rayProfile(p: vec2f, direction: vec2f, lengthFactor: f32, widthFactor: f32) -> f32 {
   let perpendicular = vec2f(-direction.y, direction.x);
@@ -780,23 +780,21 @@ fn lampDiffraction(uv: vec2f, source: vec4f, tint: vec3f) -> vec3f {
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let sceneColor = textureSample(textureSampler, textureSamplerSampler, input.vUV);
-  if (uniforms.opticsEnabled < 0.5) {
-    fragmentOutputs.color = sceneColor;
-    return fragmentOutputs;
+  var flare = vec3f(0.0, 0.0, 0.0);
+  if (uniforms.opticsEnabled >= 0.5) {
+    flare =
+        lampDiffraction(input.vUV, uniforms.headlampLeft, uniforms.headlampLeftTint)
+      + lampDiffraction(input.vUV, uniforms.headlampRight, uniforms.headlampRightTint)
+      + lampDiffraction(input.vUV, uniforms.fogLampLeft, uniforms.fogLampLeftTint)
+      + lampDiffraction(input.vUV, uniforms.fogLampRight, uniforms.fogLampRightTint)
+      + lampDiffraction(input.vUV, uniforms.frontSignalLeft, uniforms.frontSignalLeftTint)
+      + lampDiffraction(input.vUV, uniforms.frontSignalRight, uniforms.frontSignalRightTint)
+      + lampDiffraction(input.vUV, uniforms.rearSignalLeft, uniforms.rearSignalLeftTint)
+      + lampDiffraction(input.vUV, uniforms.rearSignalRight, uniforms.rearSignalRightTint)
+      + lampDiffraction(input.vUV, uniforms.tailLampLeft, uniforms.tailLampLeftTint)
+      + lampDiffraction(input.vUV, uniforms.tailLampRight, uniforms.tailLampRightTint);
   }
-  let flare =
-      lampDiffraction(input.vUV, uniforms.headlampLeft, uniforms.headlampLeftTint)
-    + lampDiffraction(input.vUV, uniforms.headlampRight, uniforms.headlampRightTint)
-    + lampDiffraction(input.vUV, uniforms.fogLampLeft, uniforms.fogLampLeftTint)
-    + lampDiffraction(input.vUV, uniforms.fogLampRight, uniforms.fogLampRightTint)
-    + lampDiffraction(input.vUV, uniforms.frontSignalLeft, uniforms.frontSignalLeftTint)
-    + lampDiffraction(input.vUV, uniforms.frontSignalRight, uniforms.frontSignalRightTint)
-    + lampDiffraction(input.vUV, uniforms.rearSignalLeft, uniforms.rearSignalLeftTint)
-    + lampDiffraction(input.vUV, uniforms.rearSignalRight, uniforms.rearSignalRightTint)
-    + lampDiffraction(input.vUV, uniforms.tailLampLeft, uniforms.tailLampLeftTint)
-    + lampDiffraction(input.vUV, uniforms.tailLampRight, uniforms.tailLampRightTint);
   fragmentOutputs.color = vec4f(sceneColor.rgb + flare, sceneColor.a);
-  return fragmentOutputs;
 }`;
 
       const useWebGPU = Boolean(this.engine.isWebGPU);
