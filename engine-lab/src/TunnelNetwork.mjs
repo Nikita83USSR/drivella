@@ -12,7 +12,7 @@ export const TUNNEL_MIN_ROOF_COVER = TUNNEL_CLEAR_HEIGHT + TUNNEL_ROOF_MARGIN;
 export const TUNNEL_PORTAL_MIN_COVER = TUNNEL_MIN_ROOF_COVER;
 export const TUNNEL_COLLISION_EXIT_CLEARANCE = TUNNEL_VEHICLE_CLEARANCE;
 export const TUNNEL_LINING_RADIUS = 9.6;
-export const TUNNEL_PORTAL_RADIUS = 11.4;
+export const TUNNEL_PORTAL_RADIUS = 14.4;
 export const TUNNEL_CORRIDOR_RADIUS = 12.4;
 export const TUNNEL_FLOOR_SUPPORT_HALF_WIDTH = 21.5;
 export const TUNNEL_SPATIAL_CELL_SIZE = 32;
@@ -455,11 +455,13 @@ function tunnelSideBottom(sample, side, radius = TUNNEL_LINING_RADIUS) {
 function addTunnelPortal(geometry, origin, sample) {
   const inner = tunnelArch(sample, TUNNEL_LINING_RADIUS, 16);
   const outerHeight = Math.min(
-    TUNNEL_CLEAR_HEIGHT + 0.85,
-    (sample.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) + 0.65,
-    (sample.cover ?? TUNNEL_CLEAR_HEIGHT + 1) - 0.12
+    TUNNEL_CLEAR_HEIGHT + 1.0,
+    (sample.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) + 0.85,
+    (sample.cover ?? TUNNEL_CLEAR_HEIGHT + 1) + 0.08
   );
-  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 16, outerHeight, 0.12);
+  // The cut terrain is gone around the portal. Let the opaque outer arch
+  // overlap the natural rock roof slightly so there is no sky slit at entry.
+  const outer = tunnelArch(sample, TUNNEL_PORTAL_RADIUS, 16, outerHeight, -0.08);
   for (let index = 0; index < inner.length - 1; index += 1) {
     addQuad(
       geometry, origin,
