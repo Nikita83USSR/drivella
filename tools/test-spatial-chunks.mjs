@@ -5,7 +5,7 @@ import { distanceToMainRoute } from "../engine-lab/src/WorldLayout.mjs";
 import { BIOME_IDS, generateBiomePlacements, sampleBiome } from "../engine-lab/src/BiomeField.mjs";
 import { buildRoadChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, ROAD_HALF_WIDTH, ROAD_SURFACE_OFFSET } from "../engine-lab/src/RoadNetwork.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats, getNearestWaterFeature } from "../engine-lab/src/HydrologyField.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT } from "../engine-lab/src/TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_CLEAR_HEIGHT, TUNNEL_MIN_ROOF_COVER } from "../engine-lab/src/TunnelNetwork.mjs";
 
 const disposed = [];
 const manager = new SpatialChunkManager({
@@ -213,11 +213,20 @@ for (const tunnel of tunnels) {
     `${tunnel.id} entrance portal must be placed at the real bore opening`);
   assert.equal(tunnel.end, tunnel.borePath[tunnel.borePath.length - 1],
     `${tunnel.id} exit portal must be placed at the real bore opening`);
+  assert.ok(tunnel.borePath.every((point) => point.cover >= TUNNEL_MIN_ROOF_COVER - 0.001),
+    `${tunnel.id} full lined bore must retain enough mountain roof above the arch`);
+  assert.ok(tunnel.start.cover >= TUNNEL_MIN_ROOF_COVER
+      && tunnel.end.cover >= TUNNEL_MIN_ROOF_COVER,
+    `${tunnel.id} both portals must end at safe headroom boundaries`);
+  assert.ok(tunnel.cutPortalStartIndex >= 0
+      && tunnel.cutPortalEndIndex < tunnel.cutPath.length
+      && tunnel.cutPortalEndIndex > tunnel.cutPortalStartIndex,
+    `${tunnel.id} cut path must expose exact entry and exit portal indices`);
   const cutProbeIndices = [
     0, Math.min(5, tunnel.cutPath.length - 1),
-    tunnel.cutStartExtensionSamples,
+    tunnel.cutPortalStartIndex,
+    tunnel.cutPortalEndIndex,
     Math.floor(tunnel.cutPath.length * 0.5),
-    Math.max(0, tunnel.cutPath.length - tunnel.cutEndExtensionSamples - 1),
     tunnel.cutPath.length - 1
   ];
   let checkedCutProbes = 0;
