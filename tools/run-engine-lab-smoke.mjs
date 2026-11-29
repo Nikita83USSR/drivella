@@ -198,6 +198,7 @@ try {
         && effects?.vehicleOutlineOcclusionEnabled === true
         && effects?.vehicleOutlineOcclusionThreshold <= 0.00002
         && effects?.vehicleOutlineMeshNames?.every((name) => !name.startsWith("countach-popup-") && !name.startsWith("countach-frontDetail_") && name !== "countach-frontLowerPaint" && !name.startsWith("countach-bodyTailSignal") && !name.endsWith("_front_rims") && !name.endsWith("_rear_rims") && !name.endsWith("_front_extra_NoMaterial"))
+        && effects?.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length === 4
         && effects?.vehicleInnerOutlineLayerReady === true
         && effects?.vehicleInnerOutlineMeshCount === 6
         && ["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => effects?.vehicleInnerOutlineMeshNames?.includes(name))
@@ -349,6 +350,7 @@ try {
        || illuminatedHeadlights.vehicleOutlineOcclusionEnabled !== true
        || illuminatedHeadlights.vehicleOutlineOcclusionThreshold > 0.00002
        || illuminatedHeadlights.vehicleOutlineMeshNames?.some((name) => name.startsWith("countach-popup-") || name.startsWith("countach-frontDetail_") || name === "countach-frontLowerPaint" || name.startsWith("countach-bodyTailSignal") || name.endsWith("_front_rims") || name.endsWith("_rear_rims") || name.endsWith("_front_extra_NoMaterial"))
+       || illuminatedHeadlights.vehicleOutlineMeshNames?.filter((name) => /_tyre$/.test(name)).length !== 4
       || illuminatedHeadlights.vehicleInnerOutlineLayerReady !== true
       || illuminatedHeadlights.vehicleInnerOutlineMeshCount !== 6
       || !["countach-bodyPaint", "countach-bodyPlastic", "countach-bodyBlack", "countach-bodyMetal", "countach-sideMirror_bodyPlastic", "countach-glass"].every((name) => illuminatedHeadlights.vehicleInnerOutlineMeshNames?.includes(name))
