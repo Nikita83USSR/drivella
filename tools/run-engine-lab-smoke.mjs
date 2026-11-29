@@ -194,9 +194,10 @@ try {
         && effects?.vehicleOutlineDepthReference > 0
         && effects?.vehicleOutlineMsaaSamples >= 2
         && effects?.vehicleOutlineMsaaSamples <= 4
-        && effects?.vehicleOutlineLinearSampling === true
-        && effects?.vehicleOutlineSampleRadiusPixels === 0.5
-        && effects?.vehicleOutlineInkOpacity === 0.68
+        && effects?.vehicleOutlineLinearSampling === false
+        && effects?.vehicleOutlineMaskSampling === "nearest-msaa-coverage"
+        && effects?.vehicleOutlineSampleRadiusPixels === 0.85
+        && effects?.vehicleOutlineInkOpacity === 0.76
         && effects?.vehicleOutlineRenderTargetReady === true
         && effects?.vehicleOutlinePostProcessCreated === true
         && effects?.vehicleOutlinePostProcessReady === true
@@ -331,9 +332,10 @@ try {
       || illuminatedHeadlights.vehicleOutlineDepthReference <= 0
       || illuminatedHeadlights.vehicleOutlineMsaaSamples < 2
       || illuminatedHeadlights.vehicleOutlineMsaaSamples > 4
-      || illuminatedHeadlights.vehicleOutlineLinearSampling !== true
-      || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.5
-      || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.68
+      || illuminatedHeadlights.vehicleOutlineLinearSampling !== false
+      || illuminatedHeadlights.vehicleOutlineMaskSampling !== "nearest-msaa-coverage"
+      || illuminatedHeadlights.vehicleOutlineSampleRadiusPixels !== 0.85
+      || illuminatedHeadlights.vehicleOutlineInkOpacity !== 0.76
       || illuminatedHeadlights.vehicleOutlineRenderTargetReady !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessCreated !== true
       || illuminatedHeadlights.vehicleOutlinePostProcessReady !== true
