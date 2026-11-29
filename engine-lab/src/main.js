@@ -796,9 +796,9 @@ function createEnvironment(scene) {
         if (tunnelMesh) {
           payload.tunnelMesh = tunnelMesh;
           tunnelMeshes.set(chunk.key, tunnelMesh);
-          // Open-cut passes use these ribs, lights and portal frames as visual
-          // dressing only. Keep the sparse disconnected mesh out of Havok:
-          // the terrain and asphalt already provide the required road collision.
+          // Tunnel lining is a continuous open-ended arch, not a cap across the road.
+          // Terrain collision is removed from the bore and this shell safely
+          // bounds the vehicle from the roof and side walls.
         }
         const waterGeometry = buildHydrologyChunkGeometry(chunk.x, chunk.y, chunk.z, 128, terrainHeight);
         payload.hydrologyStats = {
@@ -1338,7 +1338,7 @@ async function boot() {
         labState.tunnelMeshCount = tunnelMeshes.size;
         labState.tunnelBodyCount = 0;
         if (tunnelMeta) {
-          tunnelMeta.textContent = `Open mountain passes: ${labState.tunnelCount} cuts · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} entrance frames`;
+          tunnelMeta.textContent = `Mountain tunnels: ${labState.tunnelCount} bores · ${labState.tunnelLength} m · ${tunnelMeshes.size} chunks · ${labState.tunnelPortals} entrance frames`;
         }
         const biomeTotals = { trees: 0, grass: 0, reeds: 0, rocks: 0 };
         const biomeDistribution = {};
