@@ -132,14 +132,30 @@ try {
 
   // L must operate the complete pop-up headlamp assembly: deploy both
   // modules and automatically energize their projectors without a second key.
+  await page.locator("canvas").click({ position: { x: 512, y: 320 } });
   await page.keyboard.press("l");
-  await page.waitForFunction(() => {
-    const effects = window.__DRIVELLA_LAB__?.legacyEffects;
-    return effects?.headlights === true
-      && effects?.headlightDeploy >= 0.92
-      && effects?.headlightLighting === true
-      && effects?.headlightBeamIntensity > 1.5;
-  }, null, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => {
+      const effects = window.__DRIVELLA_LAB__?.legacyEffects;
+      return effects?.headlights === true
+        && effects?.headlightDeploy >= 0.92
+        && effects?.headlightLighting === true
+        && effects?.headlightBeamIntensity > 1.5;
+    }, null, { timeout: 15000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      renderer: window.__DRIVELLA_LAB__?.renderer ?? null,
+      legacyEffects: window.__DRIVELLA_LAB__?.legacyEffects ?? null,
+      vehicleReady: window.__DRIVELLA_LAB__?.vehicleReady ?? null,
+      activeElement: document.activeElement?.tagName ?? null
+    }));
+    await mkdir("artifacts", { recursive: true });
+    await page.screenshot({ path: "artifacts/engine-lab-headlight-key-timeout.png" }).catch(() => {});
+    throw new Error("Pop-up headlight key did not deploy the lamps: " + JSON.stringify(diagnostic)
+      + " · pageErrors=" + JSON.stringify(pageErrors)
+      + " · consoleErrors=" + JSON.stringify(browserConsoleErrors)
+      + " · " + String(error));
+  }
   const deployedHeadlights = await page.evaluate(() => window.__DRIVELLA_LAB__?.legacyEffects ?? null);
   if (!deployedHeadlights || deployedHeadlights.headlightSourceCount !== 2
       || deployedHeadlights.headlightOpticPartCount !== 12
