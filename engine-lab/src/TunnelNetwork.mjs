@@ -25,6 +25,7 @@ const TUNNEL_COLORS = Object.freeze({
   floor: Object.freeze([0.045, 0.052, 0.066]),
   floorShade: Object.freeze([0.03, 0.037, 0.05]),
   rib: Object.freeze([0.34, 0.405, 0.465]),
+  neon: Object.freeze([0.08, 0.72, 0.96]),
   portal: Object.freeze([0.10, 0.135, 0.17]),
   portalInner: Object.freeze([0.045, 0.055, 0.07]),
   light: Object.freeze([0.12, 0.78, 0.94]),
@@ -403,6 +404,45 @@ function tunnelArch(
   return points;
 }
 
+function tunnelArchInset(sample, inset, divisions = 12) {
+  if (!Number.isFinite(inset) || inset < 0 || !Number.isInteger(divisions) || divisions < 2 || divisions % 2 !== 0) {
+    throw new RangeError("Tunnel arch inset requires a non-negative offset and an even division count.");
+  }
+  const radius = TUNNEL_LINING_RADIUS;
+  const arch = tunnelArch(sample, radius, divisions);
+  const baseOffset = arch[0].y - sample.y;
+  const rise = arch[divisions / 2].y - sample.y - baseOffset;
+  return arch.map((point, index) => {
+    const angle = (index / divisions) * Math.PI;
+    const outwardLateral = rise * Math.cos(angle);
+    const outwardVertical = radius * Math.sin(angle);
+    const normalLength = Math.hypot(outwardLateral, outwardVertical) || 1;
+    const lateralInset = -inset * outwardLateral / normalLength;
+    const verticalInset = -inset * outwardVertical / normalLength;
+    return {
+      x: point.x + sample.normalX * lateralInset,
+      y: point.y + verticalInset,
+      z: point.z + sample.normalZ * lateralInset
+    };
+  });
+}
+
+function tunnelArchPointAtLateral(sample, lateral, inset = 0.24, divisions = 48) {
+  const points = tunnelArchInset(sample, inset, divisions);
+  let nearest = points[0];
+  let nearestDistance = Infinity;
+  for (const point of points) {
+    const pointLateral = (point.x - sample.x) * sample.normalX
+      + (point.z - sample.z) * sample.normalZ;
+    const distance = Math.abs(pointLateral - lateral);
+    if (distance < nearestDistance) {
+      nearest = point;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 function tunnelSideBottom(sample, side, radius = TUNNEL_LINING_RADIUS) {
   const lateral = side * radius;
   return {
@@ -485,12 +525,14 @@ export function buildTunnelChunkGeometry(
   const origin = { x: chunkX * chunkSize, y: chunkY * chunkSize, z: chunkZ * chunkSize };
   const floorGeometry = { positions: [], colors: [], indices: [], segmentCount: 0 };
   const collisionGeometry = { positions: [], indices: [], segmentCount: 0 };
+  const neonGeometry = { positions: [], colors: [], indices: [], segmentCount: 0, archCount: 0, serviceRailSegments: 0 };
   const geometry = {
     positions: [],
     colors: [],
     indices: [],
     floorGeometry,
     collisionGeometry,
+    neonGeometry,
     roadOuterHalfWidth,
     floorVisibleHalfWidth,
     floorInnerHalfWidth,
@@ -586,38 +628,35 @@ export function buildTunnelChunkGeometry(
       geometry.liningSegmentCount += 1;
       geometry.boreSegmentCount += 1;
 
-      // Continuous cyan service strips sit just inside both shoulders.
+      // Continuous cyan service rails follow the actual inner arch profile.
+      // They sit a quarter metre inside the opaque liner, never inside the rock.
       for (const side of [-1, 1]) {
-        const lightHeightA = Math.min(4.25, (a.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
-        const lightHeightB = Math.min(4.25, (b.boreHeadroom ?? TUNNEL_CLEAR_HEIGHT) * 0.68);
-        const lightA = {
-          x: a.x + a.normalX * side * 8.55,
-          y: a.y + lightHeightA,
-          z: a.z + a.normalZ * side * 8.55
-        };
-        const lightB = {
-          x: b.x + b.normalX * side * 8.55,
-          y: b.y + lightHeightB,
-          z: b.z + b.normalZ * side * 8.55
-        };
-        const thickness = 0.12;
-        const upperA = { ...lightA, y: lightA.y + thickness };
-        const upperB = { ...lightB, y: lightB.y + thickness };
-        addQuad(geometry, origin, lightA, upperA, upperB, lightB, TUNNEL_COLORS.light);
+        const lightA = tunnelArchPointAtLateral(a, side * 7.6, 0.24, 48);
+        const lightB = tunnelArchPointAtLateral(b, side * 7.6, 0.24, 48);
+        const halfThickness = 0.045;
+        const lowerA = { ...lightA, y: lightA.y - halfThickness };
+        const upperA = { ...lightA, y: lightA.y + halfThickness };
+        const upperB = { ...lightB, y: lightB.y + halfThickness };
+        const lowerB = { ...lightB, y: lightB.y - halfThickness };
+        addQuad(neonGeometry, origin, lowerA, upperA, upperB, lowerB, TUNNEL_COLORS.neon);
+        neonGeometry.serviceRailSegments += 1;
         geometry.lightSegments += 1;
       }
 
-      // Reinforced transverse ribs repeat every ~13 m along the tunnel.
+      // Repeated arch-shaped neon ribs. Both offsets are measured along the
+      // liner's inward normal, so the complete glowing band is visible in the bore.
       if (index % 4 === 0) {
-        const ribOuter = tunnelArch(a, TUNNEL_LINING_RADIUS + 0.28, 12);
-        const ribInner = tunnelArch(a, TUNNEL_LINING_RADIUS - 0.12, 12);
+        const ribOuter = tunnelArchInset(a, 0.28, 16);
+        const ribInner = tunnelArchInset(a, 0.50, 16);
         for (let ring = 0; ring < ribInner.length - 1; ring += 1) {
           addQuad(
-            geometry, origin,
+            neonGeometry, origin,
             ribInner[ring], ribOuter[ring], ribOuter[ring + 1], ribInner[ring + 1],
-            TUNNEL_COLORS.rib
+            TUNNEL_COLORS.neon
           );
         }
+        neonGeometry.archCount += 1;
+        neonGeometry.segmentCount += 1;
         geometry.ribCount += 1;
       }
 

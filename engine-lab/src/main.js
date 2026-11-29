@@ -195,11 +195,8 @@ function createTerrainChunk(scene, chunkX, chunkY, chunkZ, chunkSize, material) 
       const b = a + 1;
       const c = a + segments + 1;
       const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-
-      // Keep the mountain surface intact except for the actual portal windows.
-      // The lined bore hides its underside from the inside; portal cuts expose
-      // the opening where the interpolated arch meets open air.
+      // Each visible terrain cell is emitted once. The previous unconditional
+      // push duplicated every face and caused depth-buffer flicker at grazing angles.
       const cellWorldX = chunkX * chunkSize - half + (ix + 0.5) * step;
       const cellWorldZ = chunkZ * chunkSize - half + (iz + 0.5) * step;
       if (terrainRenderIncludesCellAt(cellWorldX, cellWorldZ)) {
@@ -640,6 +637,9 @@ function createEnvironment(scene) {
   terrainGridMinorMaterial.diffuseColor = new Color3(0.055, 0.34, 0.54);
   terrainGridMinorMaterial.emissiveColor = new Color3(0.025, 0.17, 0.29);
   terrainGridMinorMaterial.disableLighting = true;
+  terrainGridMinorMaterial.alpha = 1;
+  terrainGridMinorMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  terrainGridMinorMaterial.disableDepthWrite = false;
   terrainGridMinorMaterial.backFaceCulling = false;
   // Retain the current function signature without adding the second, nested grid.
   const terrainGridMajorMaterial = terrainGridMinorMaterial;
@@ -649,10 +649,14 @@ function createEnvironment(scene) {
   terrainMaterial.specularColor = new Color3(0.045, 0.035, 0.075);
   terrainMaterial.specularPower = 12;
   terrainMaterial.emissiveColor = new Color3(0.001, 0.001, 0.003);
-  // Terrain is an exterior, upward-facing surface. From inside a bore its
-  // underside must not render through the lined tunnel ceiling.
-  terrainMaterial.backFaceCulling = true;
-  terrainMaterial.twoSidedLighting = false;
+  // Rock is an opaque solid from either side. If the camera/player clips
+  // inside a mountain, its underside still occludes distant props and sky;
+  // the tunnel liner is closer to the player and remains the visible bore wall.
+  terrainMaterial.alpha = 1;
+  terrainMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  terrainMaterial.disableDepthWrite = false;
+  terrainMaterial.backFaceCulling = false;
+  terrainMaterial.twoSidedLighting = true;
   terrainMaterial.useVertexColors = true;
 
   const roadSamples = generateMainRoadSamples();
@@ -677,6 +681,9 @@ function createEnvironment(scene) {
   roadMaterial.specularColor = new Color3(0.19, 0.23, 0.28);
   roadMaterial.specularPower = 36;
   roadMaterial.emissiveColor = Color3.Black();
+  roadMaterial.alpha = 1;
+  roadMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  roadMaterial.disableDepthWrite = false;
   roadMaterial.useVertexColors = true;
   roadMaterial.backFaceCulling = false;
   roadMaterial.disableLighting = false;
@@ -687,6 +694,9 @@ function createEnvironment(scene) {
   const roadMarkingMaterial = new StandardMaterial("drivella-road-marking-material", scene);
   roadMarkingMaterial.diffuseColor = Color3.White();
   roadMarkingMaterial.emissiveColor = new Color3(0.72, 0.72, 0.78);
+  roadMarkingMaterial.alpha = 1;
+  roadMarkingMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  roadMarkingMaterial.disableDepthWrite = false;
   roadMarkingMaterial.specularColor = Color3.Black();
   roadMarkingMaterial.disableLighting = true;
   roadMarkingMaterial.useVertexColors = true;
@@ -694,6 +704,9 @@ function createEnvironment(scene) {
   const roadCurbMaterial = new StandardMaterial("drivella-neon-fence-material", scene);
   roadCurbMaterial.diffuseColor = Color3.White();
   roadCurbMaterial.emissiveColor = Color3.White();
+  roadCurbMaterial.alpha = 1;
+  roadCurbMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  roadCurbMaterial.disableDepthWrite = false;
   roadCurbMaterial.specularColor = Color3.Black();
   roadCurbMaterial.disableLighting = true;
   roadCurbMaterial.useVertexColors = true;
@@ -702,6 +715,9 @@ function createEnvironment(scene) {
   roadFurnitureMaterial.diffuseColor = Color3.White();
   roadFurnitureMaterial.specularColor = new Color3(0.18, 0.21, 0.22);
   roadFurnitureMaterial.specularPower = 14;
+  roadFurnitureMaterial.alpha = 1;
+  roadFurnitureMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  roadFurnitureMaterial.disableDepthWrite = false;
   roadFurnitureMaterial.emissiveColor = Color3.Black();
   roadFurnitureMaterial.useVertexColors = true;
   roadFurnitureMaterial.backFaceCulling = false;
@@ -709,14 +725,30 @@ function createEnvironment(scene) {
   const tunnelMaterial = new StandardMaterial("drivella-tunnel-material", scene);
   tunnelMaterial.diffuseColor = Color3.White();
   tunnelMaterial.emissiveColor = new Color3(0.008, 0.01, 0.014);
+  tunnelMaterial.alpha = 1;
+  tunnelMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  tunnelMaterial.disableDepthWrite = false;
   tunnelMaterial.specularColor = new Color3(0.055, 0.065, 0.08);
   tunnelMaterial.specularPower = 18;
   tunnelMaterial.useVertexColors = true;
   tunnelMaterial.backFaceCulling = false;
 
+  const tunnelNeonMaterial = new StandardMaterial("drivella-tunnel-neon-material", scene);
+  tunnelNeonMaterial.diffuseColor = Color3.White();
+  tunnelNeonMaterial.emissiveColor = new Color3(0.045, 0.58, 0.82);
+  tunnelNeonMaterial.disableLighting = true;
+  tunnelNeonMaterial.useVertexColors = true;
+  tunnelNeonMaterial.alpha = 1;
+  tunnelNeonMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  tunnelNeonMaterial.disableDepthWrite = false;
+  tunnelNeonMaterial.backFaceCulling = false;
+
   const tunnelFloorMaterial = new StandardMaterial("drivella-tunnel-apron-material", scene);
   tunnelFloorMaterial.diffuseColor = Color3.White();
   tunnelFloorMaterial.emissiveColor = new Color3(0.008, 0.01, 0.014);
+  tunnelFloorMaterial.alpha = 1;
+  tunnelFloorMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  tunnelFloorMaterial.disableDepthWrite = false;
   tunnelFloorMaterial.specularColor = new Color3(0.045, 0.055, 0.07);
   tunnelFloorMaterial.specularPower = 12;
   tunnelFloorMaterial.useVertexColors = true;
@@ -728,6 +760,8 @@ function createEnvironment(scene) {
   waterMaterial.specularColor = new Color3(0.68, 0.84, 0.9);
   waterMaterial.specularPower = 96;
   waterMaterial.useVertexColors = true;
+  // The river/lake surface is the sole intentionally transparent world material.
+  // It blends over opaque ground, but opaque road/terrain/tunnel surfaces always win the depth test.
   waterMaterial.alpha = 0.84;
   waterMaterial.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
   waterMaterial.disableDepthWrite = true;
@@ -736,6 +770,9 @@ function createEnvironment(scene) {
   const shoreMaterial = new StandardMaterial("drivella-shore-material", scene);
   shoreMaterial.diffuseColor = Color3.White();
   shoreMaterial.emissiveColor = new Color3(0.045, 0.045, 0.045);
+  shoreMaterial.alpha = 1;
+  shoreMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  shoreMaterial.disableDepthWrite = false;
   shoreMaterial.specularColor = new Color3(0.1, 0.12, 0.1);
   shoreMaterial.specularPower = 10;
   shoreMaterial.useVertexColors = true;
@@ -754,6 +791,9 @@ function createEnvironment(scene) {
   biomeMaterial.specularColor = new Color3(0.06, 0.08, 0.07);
   biomeMaterial.specularPower = 8;
   biomeMaterial.emissiveColor = new Color3(0.045, 0.045, 0.045);
+  biomeMaterial.alpha = 1;
+  biomeMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  biomeMaterial.disableDepthWrite = false;
   biomeMaterial.useVertexColors = true;
   biomeMaterial.backFaceCulling = false;
   const rockMaterial = new StandardMaterial("biome-rock-material", scene);
@@ -761,6 +801,9 @@ function createEnvironment(scene) {
   rockMaterial.specularColor = new Color3(0.14, 0.17, 0.2);
   rockMaterial.specularPower = 18;
   rockMaterial.emissiveColor = new Color3(0.055, 0.055, 0.055);
+  rockMaterial.alpha = 1;
+  rockMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
+  rockMaterial.disableDepthWrite = false;
   rockMaterial.useVertexColors = true;
   rockMaterial.backFaceCulling = false;
   const chunkManager = new SpatialChunkManager({
@@ -779,6 +822,7 @@ function createEnvironment(scene) {
         roadFurnitureMesh: null,
         roadFurnitureStats: null,
         tunnelMesh: null,
+        tunnelNeonMesh: null,
         tunnelFloorMesh: null,
         tunnelShellCollisionMesh: null,
         tunnelGeometryStats: null,
@@ -868,7 +912,9 @@ function createEnvironment(scene) {
           segmentCount: tunnelGeometry.segmentCount,
           ribCount: tunnelGeometry.ribCount,
           lightSegments: tunnelGeometry.lightSegments,
-          floorSegments: tunnelGeometry.floorGeometry.segmentCount
+          floorSegments: tunnelGeometry.floorGeometry.segmentCount,
+          neonArches: tunnelGeometry.neonGeometry.archCount,
+          neonRails: tunnelGeometry.neonGeometry.serviceRailSegments
         };
         labState.tunnelPortals += tunnelGeometry.portalCount;
         labState.tunnelRibs += tunnelGeometry.ribCount;
@@ -883,6 +929,16 @@ function createEnvironment(scene) {
           environmentNeonGlow.addExcludedMesh(tunnelMesh);
           payload.tunnelMesh = tunnelMesh;
           tunnelMeshes.set(chunk.key, tunnelMesh);
+        }
+        const tunnelNeonMesh = createCombinedPropMesh(
+          scene, `tunnel-neon-${chunk.x}-${chunk.y}-${chunk.z}`,
+          tunnelGeometry.neonGeometry, tunnelNeonMaterial, roadOrigin,
+          { neonize: false, glowColor: [0.08, 0.82, 1.28] }
+        );
+        if (tunnelNeonMesh) {
+          // Separate opaque geometry lets the neon glow without washing the basalt shell.
+          payload.tunnelNeonMesh = tunnelNeonMesh;
+          tunnelNeonMesh.renderingGroupId = 0;
         }
 
         // Separate walkable shoulder aprons meet the outside road shoulder.
@@ -1007,6 +1063,7 @@ function createEnvironment(scene) {
         payload.tunnelMesh.dispose();
         tunnelMeshes.delete(chunk.key);
       }
+      if (payload?.tunnelNeonMesh) payload.tunnelNeonMesh.dispose();
       const tunnelFloorBody = tunnelShellBodies.get(chunk.key);
       if (tunnelFloorBody) {
         tunnelFloorBody.dispose();

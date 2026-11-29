@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -128,6 +128,15 @@ assert.ok(calculateSuspensionLoad(.06,0,.03).springForce<=26000,
 assert.equal(calculateSuspensionTravel(.02),.12);
 assert.equal(calculateSuspensionTravel(.32),.32);
 assert.equal(calculateSuspensionTravel(.90),.55);
+assert.ok(Math.abs(calculateWheelVisualTravel(.02)-.295)<1e-12,
+  "Rendered wheel hubs must stay within 2.5 cm of their axle rest position even at full compression.");
+assert.equal(calculateWheelVisualTravel(.32),.32,
+  "Rendered wheel hubs must stay at the axle datum when suspension is at rest.");
+assert.ok(Math.abs(calculateWheelVisualTravel(.90)-.345)<1e-12,
+  "Rendered wheel hubs must never droop more than 2.5 cm from their axle mounts.");
+assert.equal(calculateWheelVisualTravel(Number.NaN),.32,
+  "A missing physics sample must not fling a visible wheel away from its axle.");
+assert.throws(()=>calculateWheelVisualTravel(.3,.32,-.01),/non-negative offset/);
 assert.equal(calculateSuspensionTravel(Number.NaN),.55,
   "A missing contact must place the wheel at full droop, never at an arbitrary body offset.");
 assert.equal(calculatePitchStabilityTorque(.30,0),0,
@@ -219,6 +228,16 @@ assert.equal(handbrakeStability.enabled,false);
 assert.equal(handbrakeStability.yawTorque,0,"Handbrake must disable the active yaw stabilizer too.");
 assert.equal(handbrakeStability.brakeForce,0,
   "Holding the handbrake must disable ESC so the rear axle can intentionally rotate.");
+
+const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleController.mjs", import.meta.url), "utf8");
+const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
+assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
+  "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+const syncBlock = vehicleSource.slice(vehicleSource.indexOf(" syncVisuals(){"), vehicleSource.indexOf(" getPosition(){"));
+assert.ok(syncBlock.includes("pivot.position.copyFrom(mount);pivot.position.y-=visualTravel"),
+  "Rendered wheel hubs must move only along the chassis-local vertical axle axis.");
+assert.ok(syncBlock.includes("pivot.rotationQuaternion=steer.multiply(spin)"),
+  "Chassis-parented wheel pivots must not receive the chassis world rotation twice.");
 
 console.log("HARD SUSPENSION / PITCH DAMPING PASS",JSON.stringify({
   staticSuspensionLoad,upwardSuspensionLoad,downwardSuspensionLoad,
