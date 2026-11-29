@@ -128,11 +128,11 @@ assert.ok(calculateSuspensionLoad(.06,0,.03).springForce<=26000,
 assert.equal(calculateSuspensionTravel(.02),.12);
 assert.equal(calculateSuspensionTravel(.32),.32);
 assert.equal(calculateSuspensionTravel(.90),.55);
-assert.equal(calculateWheelVisualTravel(.02),.295,
+assert.ok(Math.abs(calculateWheelVisualTravel(.02)-.295)<1e-12,
   "Rendered wheel hubs must stay within 2.5 cm of their axle rest position even at full compression.");
 assert.equal(calculateWheelVisualTravel(.32),.32,
   "Rendered wheel hubs must stay at the axle datum when suspension is at rest.");
-assert.equal(calculateWheelVisualTravel(.90),.345,
+assert.ok(Math.abs(calculateWheelVisualTravel(.90)-.345)<1e-12,
   "Rendered wheel hubs must never droop more than 2.5 cm from their axle mounts.");
 assert.equal(calculateWheelVisualTravel(Number.NaN),.32,
   "A missing physics sample must not fling a visible wheel away from its axle.");
