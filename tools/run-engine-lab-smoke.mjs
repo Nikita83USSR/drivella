@@ -329,7 +329,7 @@ try {
        || illuminatedHeadlights.lampFlareSpriteCount !== 10
        || illuminatedHeadlights.lampFlareAnchoringMaxError >= 0.001
        || illuminatedHeadlights.lampFlareAnchors?.length !== 10
-       || illuminatedHeadlights.lampFlareAnchors?.some((anchor) => !anchor.sourceResolved || anchor.error >= 0.001 || anchor.sourceLensDistance < 0.015 || anchor.sourceLensDistance > 0.18 || !anchor.textureAttached || !anchor.renderOnTop)
+       || illuminatedHeadlights.lampFlareAnchors?.some((anchor) => !anchor.sourceResolved || anchor.error >= 0.001 || anchor.sourceLensDistance < 0 || anchor.sourceLensDistance > 0.015 || !anchor.textureAttached || !anchor.renderOnTop)
        || illuminatedHeadlights.lampFlareTargetCount !== 10
        || illuminatedHeadlights.tailLampMeshCount !== 1
        || illuminatedHeadlights.roadSampleCount < 100
