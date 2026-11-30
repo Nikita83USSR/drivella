@@ -279,7 +279,8 @@ function getRoadElevationProfile() {
     const next = route[(index + 1) % route.length];
     return Math.hypot(next.x - point.x, next.z - point.z);
   });
-  const maxGrade = ROAD_PROFILE_MAX_GRADE;
+  // Keep a 15% interpolation margin so the monotone cubic derivative itself stays below 20%.
+  const maxGrade = ROAD_PROFILE_MAX_GRADE * 0.85;
   const anchorHeight = heights[0];
   const cumulative = new Array(route.length).fill(0);
   for (let index = 1; index < route.length; index += 1) {
