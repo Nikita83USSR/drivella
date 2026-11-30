@@ -11,7 +11,6 @@ import {
   MeshBuilder,
   PhysicsAggregate,
   PhysicsShapeType,
-  PhysicsRaycastResult,
   Scene,
   StandardMaterial,
   Vector3,
@@ -19,6 +18,7 @@ import {
   WebGPUEngine
 } from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
+import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult.js";
 import { neonizeGeometryColors } from "./NeonPalette.mjs";
 import { LegacyVisualEffects } from "./LegacyVisualEffects.mjs";
 import { VehicleController } from "./VehicleController.mjs";
