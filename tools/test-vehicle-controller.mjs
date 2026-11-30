@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateForwardAcceleration, calculateForwardJerk, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -115,14 +115,29 @@ const staticSuspensionLoad=calculateSuspensionLoad(.06,0);
 assert.equal(staticSuspensionLoad.springCompressionForce,3120);
 assert.equal(staticSuspensionLoad.damperForce,0);
 assert.equal(staticSuspensionLoad.springForce,3120);
+assert.equal(calculateForwardAcceleration({x:1,z:2},{x:1,z:2},{x:0,z:1},1/60),0,
+  "Changing the car's heading without changing world velocity must not create artificial forward acceleration.");
+assert.equal(calculateForwardJerk(2.2,null,1/60),0,
+  "The first valid acceleration after a reset must not be compared to an artificial zero sample.");
+assert.ok(Math.abs(calculateForwardJerk(2.2,2.0,1/60)-12)<1e-9,
+  "Forward jerk must begin only after two valid consecutive acceleration samples.");
+assert.equal(calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:1,z:0},.1),10,
+  "Forward acceleration must come from the world-velocity delta projected onto the current chassis axis.");
+assert.throws(()=>calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:0,z:0},.1),/non-zero horizontal axis/,
+  "An invalid forward axis must be rejected.");
 const upwardSuspensionLoad=calculateSuspensionLoad(.06,.20);
 const downwardSuspensionLoad=calculateSuspensionLoad(.06,-.20);
 assert.ok(upwardSuspensionLoad.damperForce<0&&upwardSuspensionLoad.springForce<staticSuspensionLoad.springForce,
   "The damper must oppose chassis motion toward extension.");
 assert.ok(downwardSuspensionLoad.damperForce>0&&downwardSuspensionLoad.springForce>staticSuspensionLoad.springForce,
   "The damper must resist compression instead of amplifying it.");
-assert.equal(calculateSuspensionLoad(.06,1).springForce,0,
-  "A fast extension must not pull the tyre down through a negative spring load.");
+const fastReboundLoad=calculateSuspensionLoad(.06,1);
+assert.equal(fastReboundLoad.damperForce,-2028,
+  "Rebound damping must be capped to 65% of the current spring load.");
+assert.equal(fastReboundLoad.springForce,1092,
+  "A fast rebound must retain positive wheel support instead of unloading the tyre.");
+assert.equal(calculateSuspensionLoad(.06,-1).damperForce,7200,
+  "The rebound limiter must not reduce compression damping.");
 assert.ok(calculateSuspensionLoad(.06,0,.03).springForce<=26000,
   "The progressive bump stop must respect the per-corner force ceiling.");
 assert.equal(calculateSuspensionTravel(.02),.12);
@@ -243,7 +258,24 @@ const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleControlle
 const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+assert.ok(vehicleSource.includes("calculateForwardJerk(forwardAcceleration,this.lastPhysicsAcceleration,dt)")
+  && vehicleSource.includes("if(hasPreviousVelocity)this.lastPhysicsAcceleration=forwardAcceleration;"),
+  "Jerk measurements must skip the initial interval after a reset until two valid acceleration samples exist.");
+assert.ok(vehicleSource.includes("calculateForwardAcceleration(velocity,this.lastPhysicsVelocity,bodyForward,dt)"),
+  "Longitudinal jerk diagnostics must use world-velocity deltas projected onto the current forward axis, not differences between projections on changing yaw axes.");
+assert.ok(vehicleSource.includes("releaseAllInputs(){")
+  && vehicleSource.includes("this.keys.clear()")
+  && vehicleSource.includes("clearPhysicsHistory(){")
+  && vehicleSource.includes("this.physicsHistory.length=0"),
+  "The deterministic handling tests must be able to clear held controls and isolate fresh physics samples.");
+assert.ok(vehicleSource.includes("brake:this.brake,handbrake:this.handbrake"),
+  "Physics history must record service-brake and handbrake input on every simulation step.");
+assert.ok(vehicleSource.includes("yaw:Number(yaw.toFixed(4))"),
+  "The controller must publish chassis yaw for route-following and stability diagnostics.");
 const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
+assert.ok(vehicleSource.includes("reboundDampingLimitRatio:.65")
+  && vehicleSource.includes("Math.max(damperDemand,minimumDamperForce)"),
+  "The rebound damper must preserve at least 35% of the spring's current support load.");
 assert.ok(physicsBlock.includes("smoothDriveForce(previousDrive,tractionDrive,dt,P.driveTractionResponse)"),
   "Traction-limited rear drive force must be filtered per wheel so small spring-load changes do not feed a fore/aft shudder into the chassis.");
 assert.ok(physicsBlock.includes("calculateSuspensionTravelVelocity(suspensionLength,previousLength,dt)"),

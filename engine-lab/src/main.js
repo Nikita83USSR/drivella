@@ -18,6 +18,7 @@ import {
   WebGPUEngine
 } from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
+import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult.js";
 import { neonizeGeometryColors } from "./NeonPalette.mjs";
 import { LegacyVisualEffects } from "./LegacyVisualEffects.mjs";
 import { VehicleController } from "./VehicleController.mjs";
@@ -30,6 +31,7 @@ import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureC
 import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
+import { calculateSafeCameraDistance } from "./CameraCollision.mjs";
 
 const canvas = document.getElementById("renderCanvas");
 const statusText = document.getElementById("engineStatus");
@@ -114,10 +116,10 @@ const labState = {
   cameraFollowFinite:false,cameraFollowAlpha:null,cameraFollowBeta:null,cameraFollowRadius:null,
   audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
-  vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
+  vehicleBrake:false,vehicleBrakeRequested:0,vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
-  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
+  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleRoadTangentX:null,vehicleRoadTangentZ:null,vehicleRoadCrossTrack:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
   vehicleForwardSpeed:0,vehicleLateralSpeed:0,vehicleSlipAngle:0,vehicleSlipAngleDegrees:0,vehicleYawRate:0,vehicleUnwrappedYaw:0,vehicleYawTurns:0,vehicleRearSlipAngle:0,vehicleRearSlipAngleDegrees:0,vehicleFrontGrip:0,vehicleRearGrip:0,vehicleRearHandbrakeGrip:0,vehicleParked:true,
   error:null,
   spatial: null
@@ -1217,6 +1219,8 @@ let cameraMode = 1;
 let cameraDebugMode = false;
 let followCameraPosition = null;
 let followCameraTarget = null;
+let followCameraClearanceDistance = null;
+const followCameraRay = new PhysicsRaycastResult();
 let followLookYaw = 0;
 let followLookPitch = 0;
 let followLookActive = false;
@@ -1257,6 +1261,7 @@ function toggleDebugCamera(force = !cameraDebugMode) {
     camera.detachControl(canvas);
     followLookActive = false;
     followLookPointerId = null;
+    followCameraClearanceDistance = null;
     followLookReturning = Math.abs(followLookYaw) > 0.004 || Math.abs(followLookPitch) > 0.004;
   }
   updateCameraLabel();
@@ -1307,8 +1312,54 @@ function updateFollowCamera(force = false) {
     followCameraTarget = Vector3.Lerp(followCameraTarget, target, targetAlpha);
   }
 
-  const offset = followCameraPosition.subtract(followCameraTarget);
+  // The chase camera is a physical observer: never let it cross the terrain or tunnel shell.
+  // Terrain is intentionally one-sided, so camera clipping otherwise looks like transparent ground.
+  const cameraAnchor = position.add(new Vector3(0, 1.2, 0));
+  const desiredCameraOffset = followCameraPosition.subtract(cameraAnchor);
+  const desiredCameraDistance = desiredCameraOffset.length();
+  let permittedCameraDistance = desiredCameraDistance;
+  let cameraOccluded = false;
+  const physics = scene?.getPhysicsEngine?.();
+  if (physics?.raycastToRef && desiredCameraDistance > 0.5) {
+    physics.raycastToRef(
+      cameraAnchor,
+      followCameraPosition,
+      followCameraRay,
+      { ignoreBody: vehicle.aggregate?.body }
+    );
+    if (followCameraRay.hasHit) {
+      const safeDistance = calculateSafeCameraDistance(
+        cameraAnchor,
+        followCameraPosition,
+        followCameraRay.hitPointWorld,
+        0.85
+      );
+      if (safeDistance !== null) {
+        permittedCameraDistance = safeDistance;
+        cameraOccluded = true;
+      }
+    }
+  }
+
+  // Move inward immediately when an obstruction appears; recover outward gently
+  // once the complete camera ray is clear. The position stays on the tested ray.
+  if (!Number.isFinite(followCameraClearanceDistance) || force) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else if (cameraOccluded || permittedCameraDistance < followCameraClearanceDistance) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else {
+    const recovery = 1 - Math.exp(-dt * 4.5);
+    followCameraClearanceDistance += (permittedCameraDistance - followCameraClearanceDistance) * recovery;
+  }
+
+  const cameraDirection = desiredCameraDistance > 1e-6
+    ? desiredCameraOffset.scale(1 / desiredCameraDistance)
+    : new Vector3(0, 0, -1);
+  const resolvedCameraPosition = cameraAnchor.add(cameraDirection.scale(followCameraClearanceDistance));
+  const offset = resolvedCameraPosition.subtract(followCameraTarget);
   const radius = Math.max(0.65, offset.length());
+  labState.cameraOccluded = cameraOccluded;
+  labState.cameraClearanceDistance = Number(followCameraClearanceDistance.toFixed(3));
   camera.target.copyFrom(followCameraTarget);
   camera.radius = radius;
   camera.alpha = Math.atan2(offset.z, offset.x);
@@ -1450,6 +1501,8 @@ async function enableHavokPhysics() {
       vehicleSpawnTarget.sample.z-roadProbeTarget.sample.z
     );
     vehicle = await VehicleController.create(scene, { roadSamples, startSample: vehicleSpawnTarget.sample });
+    labState.releaseVehicleInputs = () => vehicle?.releaseAllInputs?.();
+    labState.clearVehiclePhysicsHistory = () => vehicle?.clearPhysicsHistory?.();
     visualEffects?.attachVehicle(vehicle);
     labState.vehicleSpawnX = Number(vehicleSpawnTarget.sample.x.toFixed(3));
     labState.vehicleSpawnZ = Number(vehicleSpawnTarget.sample.z.toFixed(3));
@@ -1701,7 +1754,7 @@ async function boot() {
         labState.vehicleBodyMass=t.bodyMass;labState.vehicleGravityFactor=t.gravityFactor;
         labState.vehiclePhysicsStep=t.physicsStep;labState.vehiclePhysicsSubStep=t.physicsSubStep;
         labState.vehicleEngineTimeStepMs=t.engineTimeStepMs;labState.vehicleDeterministicLockstep=t.deterministicLockstep;labState.vehicleLockstepMaxSteps=t.lockstepMaxSteps;
-        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehiclePitchRate=t.pitchRate;labState.vehiclePitchTorque=t.pitchTorque;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;labState.vehicleHandbrake=t.handbrake;labState.vehicleStabilityEnabled=t.stabilityControlEnabled;labState.vehicleStabilityActive=t.stabilityControlActive;labState.vehicleStabilityBrakeForce=t.stabilityBrakeForce;labState.vehicleStabilityBrakeSide=t.stabilityBrakeSide;labState.vehicleStabilityYawTorque=t.stabilityYawTorque;labState.vehicleTargetYawRate=t.targetYawRate;labState.vehicleYawRateError=t.yawRateError;labState.vehicleStabilitySlipAngleDegrees=t.stabilitySlipAngleDegrees;labState.vehicleTractionControlActive=t.tractionControlActive;labState.vehicleTractionControlReduction=t.tractionControlReduction;
+        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehiclePitchRate=t.pitchRate;labState.vehiclePitchTorque=t.pitchTorque;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;labState.vehicleBrake=t.brake;labState.vehicleBrakeRequested=t.brakeRequested;labState.vehicleHandbrake=t.handbrake;labState.vehicleStabilityEnabled=t.stabilityControlEnabled;labState.vehicleStabilityActive=t.stabilityControlActive;labState.vehicleStabilityBrakeForce=t.stabilityBrakeForce;labState.vehicleStabilityBrakeSide=t.stabilityBrakeSide;labState.vehicleStabilityYawTorque=t.stabilityYawTorque;labState.vehicleTargetYawRate=t.targetYawRate;labState.vehicleYawRateError=t.yawRateError;labState.vehicleStabilitySlipAngleDegrees=t.stabilitySlipAngleDegrees;labState.vehicleTractionControlActive=t.tractionControlActive;labState.vehicleTractionControlReduction=t.tractionControlReduction;
         labState.vehicleWheelContacts=t.wheelContactCount;
         labState.vehicleForwardSpeed=t.forwardSpeed;labState.vehicleLateralSpeed=t.lateralSpeed;
         labState.vehicleSlipAngle=t.slipAngle;labState.vehicleSlipAngleDegrees=t.slipAngleDegrees;
@@ -1718,6 +1771,12 @@ async function boot() {
         labState.vehicleRoadSurfaceY=roadContact?Number(roadContact.y.toFixed(3)):null;
         labState.vehicleRoadDistance=roadContact?Number(roadContact.distance.toFixed(3)):null;
         labState.vehicleRoadBodyBottomClearance=roadContact?Number((t.y-.21-roadContact.y).toFixed(3)):null;
+        labState.vehicleRoadTangentX=roadContact?.sample?.tangentX??null;
+        labState.vehicleRoadTangentZ=roadContact?.sample?.tangentZ??null;
+        labState.vehicleRoadCrossTrack=roadContact?.sample
+          ?Number(((t.x-roadContact.sample.x)*roadContact.sample.normalX
+            +(t.z-roadContact.sample.z)*roadContact.sample.normalZ).toFixed(3))
+          :null;
         labState.vehicleStableFrames=t.wheelContactCount===4?labState.vehicleStableFrames+1:0;
         camera.target.copyFrom(vehicle.getCameraTarget());
         if(vehicleMeta)vehicleMeta.textContent=`Countach · ${t.speedKmh.toFixed(0)} km/h · slip ${Math.abs(t.slipAngleDegrees).toFixed(1)}° · wheels ${t.wheelContactCount}/4 · roll ${(Math.abs(t.roll)*57.2958).toFixed(1)}°`;
@@ -1849,6 +1908,7 @@ async function boot() {
       setCameraMode(1);
       followCameraPosition = null;
       followCameraTarget = null;
+      followCameraClearanceDistance = null;
       updateFollowCamera(true);
     });
 
