@@ -200,7 +200,7 @@ export function detectTunnelSegments(roadSamples, options = {}) {
     // Continue the bore until natural rock cover is almost gone, not merely
     // until a full-height tunnel roof no longer fits. The lining height is
     // stored per sample and smoothly tapers toward the vehicle clearance.
-    const maxPortalExtensionSamples = Math.min(256, Math.max(0, samples.length - indices.length - 2));
+    const maxPortalExtensionSamples = Math.min(320, Math.max(0, samples.length - indices.length - 2));
     const startBoreExtension = [];
     const endBoreExtension = [];
     let startBoreStopReason = "extension-limit";
