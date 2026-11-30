@@ -731,6 +731,8 @@ function createEnvironment(scene) {
   tunnelMaterial.specularPower = 18;
   tunnelMaterial.useVertexColors = true;
   tunnelMaterial.backFaceCulling = false;
+  tunnelMaterial.twoSidedLighting = true;
+  tunnelMaterial.forceDepthWrite = true;
 
   const tunnelNeonMaterial = new StandardMaterial("drivella-tunnel-neon-material", scene);
   tunnelNeonMaterial.diffuseColor = Color3.White();
