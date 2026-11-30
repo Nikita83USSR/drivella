@@ -624,6 +624,12 @@ export class VehicleController{
   this.physicsHistory.push(historySample);
   if(this.physicsHistory.length>120)this.physicsHistory.shift();
  }
+ releaseAllInputs(){
+  this.keys.clear();this.steerInput=0;this.steer=0;this.throttle=false;this.brake=false;this.handbrake=false;
+ }
+ clearPhysicsHistory(){
+  this.physicsHistory.length=0;this.lastPhysicsVelocity=null;this.lastPhysicsAcceleration=0;
+ }
  getPhysicsHistory(){return this.physicsHistory.slice();}
  syncVisuals(){
   if(!this.chassis||this.chassis.isDisposed?.())return;
@@ -696,7 +702,7 @@ export class VehicleController{
    wheelContactCount:wheels.filter(w=>w.contact).length,wheelbase:Number(this.metrics.wheelbase.toFixed(4)),
    track:Number(this.metrics.track.toFixed(4)),wheelRadius:Number(this.metrics.wheelRadius.toFixed(4)),
    frontGrip:P.frontGrip,rearGrip:P.rearGrip,rearHandbrakeGrip:P.rearHandbrakeGrip,maxLateralAccel:P.maxLateralAccel,steerLimit:Number(calculateSpeedSteerLimit(motion.speed,this.metrics.wheelbase,P.maxLateralAccel,P.maxSteer).toFixed(4)),parked:this.parked,
-   throttle:this.throttle,handbrake:this.handbrake,driveRequested:Number(this.driveRequested.toFixed(1)),brakeRequested:Number(this.brakeRequested.toFixed(1)),
+   throttle:this.throttle,brake:this.brake,handbrake:this.handbrake,driveRequested:Number(this.driveRequested.toFixed(1)),brakeRequested:Number(this.brakeRequested.toFixed(1)),
    stabilityControlEnabled:this.stabilityControlState.enabled,stabilityControlActive:this.stabilityControlState.active,
    stabilityBrakeForce:Number(this.stabilityControlState.brakeForce.toFixed(1)),stabilityBrakeSide:this.stabilityControlState.brakeSide,stabilityYawTorque:Number(this.stabilityControlState.yawTorque.toFixed(1)),
    targetYawRate:Number(this.stabilityControlState.desiredYawRate.toFixed(4)),yawRateError:Number(this.stabilityControlState.yawRateError.toFixed(4)),
