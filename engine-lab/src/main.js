@@ -116,7 +116,7 @@ const labState = {
   cameraFollowFinite:false,cameraFollowAlpha:null,cameraFollowBeta:null,cameraFollowRadius:null,
   audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
-  vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
+  vehicleBrake:false,vehicleBrakeRequested:0,vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
   vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleRoadTangentX:null,vehicleRoadTangentZ:null,vehicleRoadCrossTrack:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
@@ -1501,6 +1501,8 @@ async function enableHavokPhysics() {
       vehicleSpawnTarget.sample.z-roadProbeTarget.sample.z
     );
     vehicle = await VehicleController.create(scene, { roadSamples, startSample: vehicleSpawnTarget.sample });
+    labState.releaseVehicleInputs = () => vehicle?.releaseAllInputs?.();
+    labState.clearVehiclePhysicsHistory = () => vehicle?.clearPhysicsHistory?.();
     visualEffects?.attachVehicle(vehicle);
     labState.vehicleSpawnX = Number(vehicleSpawnTarget.sample.x.toFixed(3));
     labState.vehicleSpawnZ = Number(vehicleSpawnTarget.sample.z.toFixed(3));
@@ -1752,7 +1754,7 @@ async function boot() {
         labState.vehicleBodyMass=t.bodyMass;labState.vehicleGravityFactor=t.gravityFactor;
         labState.vehiclePhysicsStep=t.physicsStep;labState.vehiclePhysicsSubStep=t.physicsSubStep;
         labState.vehicleEngineTimeStepMs=t.engineTimeStepMs;labState.vehicleDeterministicLockstep=t.deterministicLockstep;labState.vehicleLockstepMaxSteps=t.lockstepMaxSteps;
-        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehiclePitchRate=t.pitchRate;labState.vehiclePitchTorque=t.pitchTorque;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;labState.vehicleHandbrake=t.handbrake;labState.vehicleStabilityEnabled=t.stabilityControlEnabled;labState.vehicleStabilityActive=t.stabilityControlActive;labState.vehicleStabilityBrakeForce=t.stabilityBrakeForce;labState.vehicleStabilityBrakeSide=t.stabilityBrakeSide;labState.vehicleStabilityYawTorque=t.stabilityYawTorque;labState.vehicleTargetYawRate=t.targetYawRate;labState.vehicleYawRateError=t.yawRateError;labState.vehicleStabilitySlipAngleDegrees=t.stabilitySlipAngleDegrees;labState.vehicleTractionControlActive=t.tractionControlActive;labState.vehicleTractionControlReduction=t.tractionControlReduction;
+        labState.vehicleRoll=t.roll;labState.vehiclePitch=t.pitch;labState.vehiclePitchRate=t.pitchRate;labState.vehiclePitchTorque=t.pitchTorque;labState.vehicleYaw=t.yaw;labState.vehicleSteer=t.steer;labState.vehicleBrake=t.brake;labState.vehicleBrakeRequested=t.brakeRequested;labState.vehicleHandbrake=t.handbrake;labState.vehicleStabilityEnabled=t.stabilityControlEnabled;labState.vehicleStabilityActive=t.stabilityControlActive;labState.vehicleStabilityBrakeForce=t.stabilityBrakeForce;labState.vehicleStabilityBrakeSide=t.stabilityBrakeSide;labState.vehicleStabilityYawTorque=t.stabilityYawTorque;labState.vehicleTargetYawRate=t.targetYawRate;labState.vehicleYawRateError=t.yawRateError;labState.vehicleStabilitySlipAngleDegrees=t.stabilitySlipAngleDegrees;labState.vehicleTractionControlActive=t.tractionControlActive;labState.vehicleTractionControlReduction=t.tractionControlReduction;
         labState.vehicleWheelContacts=t.wheelContactCount;
         labState.vehicleForwardSpeed=t.forwardSpeed;labState.vehicleLateralSpeed=t.lateralSpeed;
         labState.vehicleSlipAngle=t.slipAngle;labState.vehicleSlipAngleDegrees=t.slipAngleDegrees;
