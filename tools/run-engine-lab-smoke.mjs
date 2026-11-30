@@ -596,6 +596,8 @@ try {
   // A longer, closed-loop cruise follows the sampled road tangent. This
   // collects real suspension/contact data beyond the short spawn-pad ramp.
   await page.locator("#renderCanvas").evaluate(canvas=>{canvas.tabIndex=0;canvas.focus();});
+  for(const key of ["s"," ","a","d","w"])await page.keyboard.up(key);
+  await page.waitForTimeout(100);
   await page.keyboard.down("w");
   const cruiseSamples=[];
   let cruiseSteer=0;
@@ -636,7 +638,7 @@ try {
   const summarizeCruisePhysics=sample=>({
     speedKmh:sample.speedKmh,forwardAcceleration:sample.forwardAcceleration,forwardJerk:sample.forwardJerk,
     driveRequested:sample.driveRequested,totalSpringLoad:sample.totalSpringLoad,
-    totalLongitudinalForce:sample.totalLongitudinalForce,
+    totalLongitudinalForce:sample.totalLongitudinalForce,brake:sample.brake,brakeRequested:sample.brakeRequested,handbrake:sample.handbrake,stabilityBrakeForce:sample.stabilityBrakeForce,
     wheels:(sample.wheels??[]).map(wheel=>({
       key:wheel.key,contact:wheel.contact,suspensionTravel:wheel.suspensionTravel,
       suspensionVelocity:wheel.suspensionVelocity,springForce:wheel.springForce,
@@ -646,9 +648,9 @@ try {
   const worstCruiseJerkNeighborhood=cruisePhysicsHistory.slice(
     Math.max(0,worstCruiseJerkIndex-2),Math.min(cruisePhysicsHistory.length,worstCruiseJerkIndex+3)
   ).map(summarizeCruisePhysics);
-  if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||!cruiseSamples.every(sample=>
+  if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||cruisePhysicsHistory.some(sample=>sample.brake||sample.handbrake)||!cruiseSamples.every(sample=>
     [sample.x,sample.z,sample.speedKmh,sample.pitch,sample.pitchRate].every(Number.isFinite))){
-    throw new Error("Long road cruise lost wheel support or produced invalid telemetry: "+JSON.stringify({
+    throw new Error("Long road cruise lost wheel support, had braking input, or produced invalid telemetry: "+JSON.stringify({
       sampleCount:cruiseSamples.length,cruiseRouteSamples,cruiseMinContacts,
       tail:cruiseSamples.slice(-8)
     }));
@@ -658,6 +660,7 @@ try {
     maxCrossTrack:cruiseMaxCrossTrack,maxAbsPitch:cruiseMaxAbsPitch,
     maxAbsPitchRate:cruiseMaxAbsPitchRate,maxAbsVerticalSpeed:cruiseMaxAbsVerticalSpeed,
     maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,
+    brakeSamples:cruisePhysicsHistory.filter(sample=>sample.brake).length,handbrakeSamples:cruisePhysicsHistory.filter(sample=>sample.handbrake).length,
     worstLongitudinalJerkSample:summarizeCruisePhysics(cruisePhysicsHistory[worstCruiseJerkIndex]??{}),
     worstLongitudinalJerkNeighborhood:worstCruiseJerkNeighborhood,
     finalSpeedKmh:cruiseSamples.at(-1)?.speedKmh
