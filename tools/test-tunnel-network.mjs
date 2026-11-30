@@ -76,7 +76,9 @@ assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = true;")
   && mainSource.includes("terrainMaterial.disableDepthWrite = false;"),
   "The exterior heightfield must discard backfaces and write opaque depth; the separate tunnel liner owns interior visibility.");
 assert.ok(mainSource.includes("tunnelMaterial.backFaceCulling = false;")
-  && mainSource.includes("tunnelMaterial.disableDepthWrite = false;"),
+  && mainSource.includes("tunnelMaterial.disableDepthWrite = false;")
+  && mainSource.includes("tunnelMaterial.twoSidedLighting = true;")
+  && mainSource.includes("tunnelMaterial.forceDepthWrite = true;"),
   "The closed tunnel liner must remain visible from inside and write depth.");
 for (const name of ["terrainMaterial", "roadMaterial", "roadMarkingMaterial", "roadCurbMaterial", "roadFurnitureMaterial", "tunnelMaterial", "tunnelNeonMaterial", "tunnelFloorMaterial", "shoreMaterial", "biomeMaterial", "rockMaterial"]) {
   assert.ok(mainSource.includes(`${name}.alpha = 1;`), `${name} must be fully opaque.`);
