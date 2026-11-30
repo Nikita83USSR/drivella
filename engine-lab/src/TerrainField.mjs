@@ -318,33 +318,38 @@ function getRoadElevationProfile() {
   const requiredDeckClearance = 4.0;
   const waterFloorConstraints = [];
   const waterDeckFloor = new Array(route.length).fill(-Infinity);
-  for (let index = 0; index < route.length; index += 1) {
-    const point = route[index];
+  // Detect crossings at the same spacing used by the physical road mesh.
+  const waterRouteSamples = sampleClosedRoutePoints(MAIN_ROUTE_CONTROL_POINTS, ROAD_SAMPLE_SPACING * 0.5);
+  for (const point of waterRouteSamples) {
     const water = getNearestWaterFeature(point.x, point.z, roadHalfWidth + 9);
     if (!water) continue;
     const crossingReach = water.kind === "river"
       ? roadHalfWidth + water.halfWidth + 2.4
       : roadHalfWidth + 3.2;
     if (water.distance > crossingReach) continue;
+    const nearest = nearestMainRouteSegment(point.x, point.z);
+    if (!nearest) continue;
+    const distance = cumulative[nearest.index] + edgeLengths[nearest.index] * nearest.t;
     waterFloorConstraints.push({
-      index,
+      distance,
       floor: water.waterY + requiredDeckClearance - roadSurfaceOffset
     });
   }
 
+  const waterFloorAtDistance = (distance) => {
+    let raisedFloor = -Infinity;
+    for (const constraint of waterFloorConstraints) {
+      const along = Math.abs(distance - constraint.distance);
+      const loopDistance = Math.min(along, totalLength - along);
+      raisedFloor = Math.max(raisedFloor, constraint.floor - maxGrade * loopDistance);
+    }
+    return raisedFloor;
+  };
+
   if (waterFloorConstraints.length) {
     for (let index = 0; index < route.length; index += 1) {
-      let raisedFloor = -Infinity;
-      for (const constraint of waterFloorConstraints) {
-        const along = Math.abs(cumulative[index] - cumulative[constraint.index]);
-        const loopDistance = Math.min(along, totalLength - along);
-        raisedFloor = Math.max(
-          raisedFloor,
-          constraint.floor - maxGrade * loopDistance
-        );
-      }
-      waterDeckFloor[index] = raisedFloor;
-      heights[index] = Math.max(heights[index], raisedFloor);
+      waterDeckFloor[index] = waterFloorAtDistance(cumulative[index]);
+      heights[index] = Math.max(heights[index], waterDeckFloor[index]);
     }
   }
 
@@ -362,7 +367,9 @@ function getRoadElevationProfile() {
     heights: Object.freeze(heights.slice()),
     edgeLengths: Object.freeze(edgeLengths),
     tangents: Object.freeze(calculateMonotoneProfileTangents(heights, edgeLengths)),
-    waterDeckFloor: Object.freeze(waterDeckFloor.slice()),
+    cumulative: Object.freeze(cumulative.slice()),
+    totalLength,
+    waterFloorConstraints: Object.freeze(waterFloorConstraints.map((constraint) => Object.freeze({ ...constraint }))),
     maxGrade
   });
   return roadElevationProfile;
@@ -399,12 +406,17 @@ function roadProfileHeightAtNearest(nearest) {
   const amount = Math.max(0, Math.min(1, nearest.t));
   const cubicHeight = evaluateRoadProfileSegment(profile, index, amount);
   const next = (index + 1) % profile.heights.length;
-  const floorStart = profile.waterDeckFloor[index];
-  const floorEnd = profile.waterDeckFloor[next];
-  if (!Number.isFinite(floorStart) || !Number.isFinite(floorEnd)) return cubicHeight;
-  // The maximum of the water-clearance cones is convex along each short route
-  // segment; its endpoint chord is a conservative continuous lower bound.
-  const continuousDeckFloor = floorStart + (floorEnd - floorStart) * amount;
+  if (!profile.waterFloorConstraints.length) return cubicHeight;
+  const distance = profile.cumulative[index] + profile.edgeLengths[index] * amount;
+  let continuousDeckFloor = -Infinity;
+  for (const constraint of profile.waterFloorConstraints) {
+    const along = Math.abs(distance - constraint.distance);
+    const loopDistance = Math.min(along, profile.totalLength - along);
+    continuousDeckFloor = Math.max(
+      continuousDeckFloor,
+      constraint.floor - profile.maxGrade * loopDistance
+    );
+  }
   return Math.max(cubicHeight, continuousDeckFloor);
 }
 
