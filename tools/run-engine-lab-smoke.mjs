@@ -445,7 +445,7 @@ try {
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
       rearSlipDegrees:s.vehicleRearSlipAngleDegrees,yawRate:s.vehicleYawRate,
-      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,handbrake:s.vehicleHandbrake,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,stabilityEnabled:s.vehicleStabilityEnabled,stabilityActive:s.vehicleStabilityActive,stabilityBrakeForce:s.vehicleStabilityBrakeForce,stabilityBrakeSide:s.vehicleStabilityBrakeSide,stabilityYawTorque:s.vehicleStabilityYawTorque,targetYawRate:s.vehicleTargetYawRate,yawRateError:s.vehicleYawRateError,stabilitySlipDegrees:s.vehicleStabilitySlipAngleDegrees,tractionControlActive:s.vehicleTractionControlActive,tractionControlReduction:s.vehicleTractionControlReduction,parked:s.vehicleParked,
+      steer:s.vehicleSteer,contacts:s.vehicleWheelContacts,brake:s.vehicleBrake,brakeRequested:s.vehicleBrakeRequested,handbrake:s.vehicleHandbrake,roll:s.vehicleRoll,pitch:s.vehiclePitch,pitchRate:s.vehiclePitchRate,pitchTorque:s.vehiclePitchTorque,stabilityEnabled:s.vehicleStabilityEnabled,stabilityActive:s.vehicleStabilityActive,stabilityBrakeForce:s.vehicleStabilityBrakeForce,stabilityBrakeSide:s.vehicleStabilityBrakeSide,stabilityYawTorque:s.vehicleStabilityYawTorque,targetYawRate:s.vehicleTargetYawRate,yawRateError:s.vehicleYawRateError,stabilitySlipDegrees:s.vehicleStabilitySlipAngleDegrees,tractionControlActive:s.vehicleTractionControlActive,tractionControlReduction:s.vehicleTractionControlReduction,parked:s.vehicleParked,
       driveRequested:s.vehicleDriveRequested,totalSpringLoad:s.vehicleTotalSpringLoad,rearLongitudinalForce:s.vehicleRearLongitudinalForce,totalLongitudinalForce:s.vehicleTotalLongitudinalForce,
       velocityX:s.vehicleVelocityX,velocityY:s.vehicleVelocityY,velocityZ:s.vehicleVelocityZ,
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
@@ -597,7 +597,18 @@ try {
   // collects real suspension/contact data beyond the short spawn-pad ramp.
   await page.locator("#renderCanvas").evaluate(canvas=>{canvas.tabIndex=0;canvas.focus();});
   for(const key of ["s"," ","a","d","w"])await page.keyboard.up(key);
-  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    window.__DRIVELLA_LAB__?.releaseVehicleInputs?.();
+    window.__DRIVELLA_LAB__?.clearVehiclePhysicsHistory?.();
+  });
+  await page.waitForTimeout(120);
+  await page.evaluate(()=>window.__DRIVELLA_LAB__?.clearVehiclePhysicsHistory?.());
+  const cruiseInputBaseline=await sampleVehicle();
+  if(cruiseInputBaseline.brake||cruiseInputBaseline.handbrake){
+    throw new Error("Vehicle inputs did not reset before long cruise: "+JSON.stringify({
+      brake:cruiseInputBaseline.brake,handbrake:cruiseInputBaseline.handbrake
+    }));
+  }
   await page.keyboard.down("w");
   const cruiseSamples=[];
   let cruiseSteer=0;
@@ -633,6 +644,8 @@ try {
   const cruiseMaxAbsVerticalSpeed=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.velocityY??0)));
   const cruiseMaxAbsJerk=Math.max(0,...cruisePhysicsHistory.map(sample=>Math.abs(sample.forwardJerk??0)));
   const cruiseMaxAbsSuspensionVelocity=Math.max(0,...cruisePhysicsHistory.flatMap(sample=>(sample.wheels??[]).map(wheel=>Math.abs(wheel.suspensionVelocity??0))));
+  const cruiseBrakeSamples=cruisePhysicsHistory.filter(sample=>sample.brake).length;
+  const cruiseHandbrakeSamples=cruisePhysicsHistory.filter(sample=>sample.handbrake).length;
   const worstCruiseJerkIndex=cruisePhysicsHistory.reduce((best,sample,index)=>
     Math.abs(sample.forwardJerk??0)>Math.abs(cruisePhysicsHistory[best]?.forwardJerk??0)?index:best,0);
   const summarizeCruisePhysics=sample=>({
@@ -648,10 +661,10 @@ try {
   const worstCruiseJerkNeighborhood=cruisePhysicsHistory.slice(
     Math.max(0,worstCruiseJerkIndex-2),Math.min(cruisePhysicsHistory.length,worstCruiseJerkIndex+3)
   ).map(summarizeCruisePhysics);
-  if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||cruisePhysicsHistory.some(sample=>sample.brake||sample.handbrake)||!cruiseSamples.every(sample=>
+  if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||cruiseBrakeSamples>0||cruiseHandbrakeSamples>0||!cruiseSamples.every(sample=>
     [sample.x,sample.z,sample.speedKmh,sample.pitch,sample.pitchRate].every(Number.isFinite))){
     throw new Error("Long road cruise lost wheel support, had braking input, or produced invalid telemetry: "+JSON.stringify({
-      sampleCount:cruiseSamples.length,cruiseRouteSamples,cruiseMinContacts,
+      sampleCount:cruiseSamples.length,cruiseRouteSamples,cruiseMinContacts,cruiseBrakeSamples,cruiseHandbrakeSamples,cruiseInputBaseline,
       tail:cruiseSamples.slice(-8)
     }));
   }
@@ -659,7 +672,7 @@ try {
     durationSeconds:7, samples:cruiseSamples.length, routeSamples:cruiseRouteSamples, minContacts:cruiseMinContacts,
     maxCrossTrack:cruiseMaxCrossTrack,maxAbsPitch:cruiseMaxAbsPitch,
     maxAbsPitchRate:cruiseMaxAbsPitchRate,maxAbsVerticalSpeed:cruiseMaxAbsVerticalSpeed,
-    maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,
+    maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,brakeSamples:cruiseBrakeSamples,handbrakeSamples:cruiseHandbrakeSamples,
     brakeSamples:cruisePhysicsHistory.filter(sample=>sample.brake).length,handbrakeSamples:cruisePhysicsHistory.filter(sample=>sample.handbrake).length,
     worstLongitudinalJerkSample:summarizeCruisePhysics(cruisePhysicsHistory[worstCruiseJerkIndex]??{}),
     worstLongitudinalJerkNeighborhood:worstCruiseJerkNeighborhood,
