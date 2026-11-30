@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateForwardAcceleration, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -115,6 +115,12 @@ const staticSuspensionLoad=calculateSuspensionLoad(.06,0);
 assert.equal(staticSuspensionLoad.springCompressionForce,3120);
 assert.equal(staticSuspensionLoad.damperForce,0);
 assert.equal(staticSuspensionLoad.springForce,3120);
+assert.equal(calculateForwardAcceleration({x:1,z:2},{x:1,z:2},{x:0,z:1},1/60),0,
+  "Changing the car's heading without changing world velocity must not create artificial forward acceleration.");
+assert.equal(calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:1,z:0},.1),10,
+  "Forward acceleration must come from the world-velocity delta projected onto the current chassis axis.");
+assert.throws(()=>calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:0,z:0},.1),/non-zero horizontal axis/,
+  "An invalid forward axis must be rejected.");
 const upwardSuspensionLoad=calculateSuspensionLoad(.06,.20);
 const downwardSuspensionLoad=calculateSuspensionLoad(.06,-.20);
 assert.ok(upwardSuspensionLoad.damperForce<0&&upwardSuspensionLoad.springForce<staticSuspensionLoad.springForce,
@@ -248,6 +254,8 @@ const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleControlle
 const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+assert.ok(vehicleSource.includes("calculateForwardAcceleration(velocity,this.lastPhysicsVelocity,bodyForward,dt)"),
+  "Longitudinal jerk diagnostics must use world-velocity deltas projected onto the current forward axis, not differences between projections on changing yaw axes.");
 assert.ok(vehicleSource.includes("yaw:Number(yaw.toFixed(4))"),
   "The controller must publish chassis yaw for route-following and stability diagnostics.");
 const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
