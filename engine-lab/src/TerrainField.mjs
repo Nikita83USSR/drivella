@@ -206,6 +206,70 @@ export function terrainCollisionIncludesCellAt(x, z) {
   return !isInsideTunnelCorridor(x, z, TUNNEL_COLLISION_CLEAR_RADIUS);
 }
 
+function smoothClosedProfile(values, passes = 2) {
+  let current = values.slice();
+  for (let pass = 0; pass < passes; pass += 1) {
+    const next = new Array(current.length);
+    for (let index = 0; index < current.length; index += 1) {
+      const previous = current[(index - 1 + current.length) % current.length];
+      const value = current[index];
+      const following = current[(index + 1) % current.length];
+      next[index] = previous * 0.25 + value * 0.5 + following * 0.25;
+    }
+    current = next;
+  }
+  return current;
+}
+
+function calculateMonotoneProfileTangents(heights, edgeLengths) {
+  const count = heights.length;
+  const tangents = new Array(count).fill(0);
+  for (let index = 0; index < count; index += 1) {
+    const previous = (index - 1 + count) % count;
+    const next = (index + 1) % count;
+    const previousLength = Math.max(edgeLengths[previous], 0.001);
+    const nextLength = Math.max(edgeLengths[index], 0.001);
+    const previousSlope = (heights[index] - heights[previous]) / previousLength;
+    const nextSlope = (heights[next] - heights[index]) / nextLength;
+    if (previousSlope === 0 || nextSlope === 0 || previousSlope * nextSlope <= 0) {
+      tangents[index] = 0;
+      continue;
+    }
+    const weightPrevious = 2 * nextLength + previousLength;
+    const weightNext = nextLength + 2 * previousLength;
+    tangents[index] = (weightPrevious + weightNext)
+      / (weightPrevious / previousSlope + weightNext / nextSlope);
+  }
+  return tangents;
+}
+
+function evaluateRoadProfileSegment(profile, index, amount) {
+  const next = (index + 1) % profile.heights.length;
+  const t = Math.max(0, Math.min(1, amount));
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const h0 = profile.heights[index];
+  const h1 = profile.heights[next];
+  const length = profile.edgeLengths[index];
+  const m0 = profile.tangents[index] * length;
+  const m1 = profile.tangents[next] * length;
+  return (2 * t3 - 3 * t2 + 1) * h0
+    + (t3 - 2 * t2 + t) * m0
+    + (-2 * t3 + 3 * t2) * h1
+    + (t3 - t2) * m1;
+}
+
+function evaluateRoadProfileSegmentGrade(profile, index, amount) {
+  const next = (index + 1) % profile.heights.length;
+  const t = Math.max(0, Math.min(1, amount));
+  const t2 = t * t;
+  const delta = (profile.heights[next] - profile.heights[index])
+    / Math.max(profile.edgeLengths[index], 0.001);
+  return 6 * t * (1 - t) * delta
+    + (3 * t2 - 4 * t + 1) * profile.tangents[index]
+    + (3 * t2 - 2 * t) * profile.tangents[next];
+}
+
 function getRoadElevationProfile() {
   if (roadElevationProfile) return roadElevationProfile;
 
@@ -253,6 +317,7 @@ function getRoadElevationProfile() {
   const roadSurfaceOffset = 1.05;
   const requiredDeckClearance = 4.0;
   const waterFloorConstraints = [];
+  const waterDeckFloor = new Array(route.length).fill(-Infinity);
   for (let index = 0; index < route.length; index += 1) {
     const point = route[index];
     const water = getNearestWaterFeature(point.x, point.z, roadHalfWidth + 9);
@@ -278,14 +343,25 @@ function getRoadElevationProfile() {
           constraint.floor - maxGrade * loopDistance
         );
       }
+      waterDeckFloor[index] = raisedFloor;
       heights[index] = Math.max(heights[index], raisedFloor);
     }
+  }
+
+  // Smooth short-wave terrain variation while retaining the broad route profile.
+  // The water deck floor is a grade-limited envelope and is re-applied after smoothing.
+  const anchorAfterDeck = heights[0];
+  const smoothedHeights = smoothClosedProfile(heights, 2);
+  const anchorCorrection = anchorAfterDeck - smoothedHeights[0];
+  for (let index = 0; index < heights.length; index += 1) {
+    heights[index] = Math.max(smoothedHeights[index] + anchorCorrection, waterDeckFloor[index]);
   }
 
   roadElevationProfile = Object.freeze({
     route,
     heights: Object.freeze(heights.slice()),
     edgeLengths: Object.freeze(edgeLengths),
+    tangents: Object.freeze(calculateMonotoneProfileTangents(heights, edgeLengths)),
     maxGrade
   });
   return roadElevationProfile;
@@ -296,22 +372,29 @@ export function getMainRoadElevationStats() {
   let maxGrade = 0;
   let minHeight = Infinity;
   let maxHeight = -Infinity;
+  let maxInterpolatedGrade = 0;
+  let maxGradeStep = 0;
+  let previousGrade = null;
   for (let index = 0; index < profile.heights.length; index += 1) {
     const nextIndex = (index + 1) % profile.heights.length;
     const distance = Math.max(profile.edgeLengths[index], 0.001);
     const grade = Math.abs(profile.heights[nextIndex] - profile.heights[index]) / distance;
     maxGrade = Math.max(maxGrade, grade);
+    for (let probe = 0; probe <= 8; probe += 1) {
+      const interpolatedGrade = evaluateRoadProfileSegmentGrade(profile, index, probe / 8);
+      maxInterpolatedGrade = Math.max(maxInterpolatedGrade, Math.abs(interpolatedGrade));
+      if (previousGrade !== null) maxGradeStep = Math.max(maxGradeStep, Math.abs(interpolatedGrade - previousGrade));
+      previousGrade = interpolatedGrade;
+    }
     minHeight = Math.min(minHeight, profile.heights[index]);
     maxHeight = Math.max(maxHeight, profile.heights[index]);
   }
-  return { maxGrade, minHeight, maxHeight, sampleCount: profile.heights.length };
+  return { maxGrade, maxInterpolatedGrade, maxGradeStep, minHeight, maxHeight, sampleCount: profile.heights.length };
 }
 
 function roadProfileHeightAtNearest(nearest) {
   const profile = getRoadElevationProfile();
-  const nextIndex = (nearest.index + 1) % profile.heights.length;
-  return profile.heights[nearest.index]
-    + (profile.heights[nextIndex] - profile.heights[nearest.index]) * nearest.t;
+  return evaluateRoadProfileSegment(profile, nearest.index, nearest.t);
 }
 
 export function roadProfileHeightAt(x, z) {
