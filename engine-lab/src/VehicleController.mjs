@@ -616,7 +616,7 @@ export class VehicleController{
   const forwardJerk=this.lastPhysicsVelocity===null?0:(forwardAcceleration-previousAcceleration)/dt;
   this.lastPhysicsVelocity={x:velocity.x,z:velocity.z};this.lastPhysicsAcceleration=forwardAcceleration;
   const historySample={
-   speedKmh:speed*3.6,forwardAcceleration,forwardJerk,driveRequested:drive,
+   speedKmh:speed*3.6,forwardAcceleration,forwardJerk,driveRequested:drive,brake:this.brake,brakeRequested:braking,handbrake:this.handbrake,stabilityBrakeForce:this.stabilityControlState.brakeForce,
    totalSpringLoad:[...contacts.values()].reduce((sum,c)=>sum+(c.springForce??0),0),
    totalLongitudinalForce:[...contacts.values()].reduce((sum,c)=>sum+(c.longitudinalForce??0),0),
    wheels:WHEELS.map(w=>{const c=contacts.get(w.key);return {key:w.key,contact:Boolean(c?.hit),suspensionTravel:c?.suspensionLength??P.max,suspensionVelocity:c?.suspensionVelocity??0,springForce:c?.springForce??0,damperForce:c?.damperForce??0,longitudinalForce:c?.longitudinalForce??0};})
