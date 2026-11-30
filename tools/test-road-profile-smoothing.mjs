@@ -14,7 +14,7 @@ const maxMeshSpacing = Math.max(...spacings);
 
 assert.ok(profile.sampleCount > 300, "The closed route elevation profile must contain its expected control samples.");
 assert.ok(Number.isFinite(profile.maxInterpolatedGrade)
-  && profile.maxInterpolatedGrade <= ROAD_PROFILE_MAX_GRADE * 1.25 + 1e-6,
+  && profile.maxInterpolatedGrade <= ROAD_PROFILE_MAX_GRADE + 1e-4,
   "The monotone cubic elevation interpolation must remain inside a controlled grade envelope.");
 assert.ok(Number.isFinite(profile.maxGradeStep),
   "The road profile must expose a finite adjacent grade-change diagnostic.");
