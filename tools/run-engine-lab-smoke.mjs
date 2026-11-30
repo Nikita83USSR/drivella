@@ -631,6 +631,21 @@ try {
   const cruiseMaxAbsVerticalSpeed=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.velocityY??0)));
   const cruiseMaxAbsJerk=Math.max(0,...cruisePhysicsHistory.map(sample=>Math.abs(sample.forwardJerk??0)));
   const cruiseMaxAbsSuspensionVelocity=Math.max(0,...cruisePhysicsHistory.flatMap(sample=>(sample.wheels??[]).map(wheel=>Math.abs(wheel.suspensionVelocity??0))));
+  const worstCruiseJerkIndex=cruisePhysicsHistory.reduce((best,sample,index)=>
+    Math.abs(sample.forwardJerk??0)>Math.abs(cruisePhysicsHistory[best]?.forwardJerk??0)?index:best,0);
+  const summarizeCruisePhysics=sample=>({
+    speedKmh:sample.speedKmh,forwardAcceleration:sample.forwardAcceleration,forwardJerk:sample.forwardJerk,
+    driveRequested:sample.driveRequested,totalSpringLoad:sample.totalSpringLoad,
+    totalLongitudinalForce:sample.totalLongitudinalForce,
+    wheels:(sample.wheels??[]).map(wheel=>({
+      key:wheel.key,contact:wheel.contact,suspensionTravel:wheel.suspensionTravel,
+      suspensionVelocity:wheel.suspensionVelocity,springForce:wheel.springForce,
+      damperForce:wheel.damperForce,longitudinalForce:wheel.longitudinalForce
+    }))
+  });
+  const worstCruiseJerkNeighborhood=cruisePhysicsHistory.slice(
+    Math.max(0,worstCruiseJerkIndex-2),Math.min(cruisePhysicsHistory.length,worstCruiseJerkIndex+3)
+  ).map(summarizeCruisePhysics);
   if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||!cruiseSamples.every(sample=>
     [sample.x,sample.z,sample.speedKmh,sample.pitch,sample.pitchRate].every(Number.isFinite))){
     throw new Error("Long road cruise lost wheel support or produced invalid telemetry: "+JSON.stringify({
@@ -643,6 +658,8 @@ try {
     maxCrossTrack:cruiseMaxCrossTrack,maxAbsPitch:cruiseMaxAbsPitch,
     maxAbsPitchRate:cruiseMaxAbsPitchRate,maxAbsVerticalSpeed:cruiseMaxAbsVerticalSpeed,
     maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,
+    worstLongitudinalJerkSample:summarizeCruisePhysics(cruisePhysicsHistory[worstCruiseJerkIndex]??{}),
+    worstLongitudinalJerkNeighborhood:worstCruiseJerkNeighborhood,
     finalSpeedKmh:cruiseSamples.at(-1)?.speedKmh
   }));
 
