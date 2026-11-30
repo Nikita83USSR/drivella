@@ -20,10 +20,12 @@ assert.ok(Number.isFinite(profile.maxGradeStep),
   "The road profile must expose a finite adjacent grade-change diagnostic.");
 assert.ok(samples.length >= profile.sampleCount * 1.8,
   "The physical road mesh must use roughly twice the horizontal sample density of the elevation control profile.");
-assert.ok(maxMeshSpacing <= ROAD_PROFILE_MAX_GRADE * 0 + 1.61,
+assert.ok(maxMeshSpacing <= 1.61,
   "Road cross-sections must be no more than 1.61 m apart to soften triangle-normal changes.");
 assert.ok(road.length > 1000 && Number.isFinite(road.maxGrade),
   "The denser road mesh must remain a valid continuous closed route.");
+assert.ok(road.maxGrade <= ROAD_PROFILE_MAX_GRADE * 1.25 + 1e-6,
+  "The denser physical road triangles must not introduce abrupt over-grade segments.");
 
 console.log("SMOOTH ROAD PROFILE PASS", JSON.stringify({
   profileSamples: profile.sampleCount,
