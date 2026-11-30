@@ -11,6 +11,7 @@ import {
   MeshBuilder,
   PhysicsAggregate,
   PhysicsShapeType,
+  PhysicsRaycastResult,
   Scene,
   StandardMaterial,
   Vector3,
@@ -30,6 +31,7 @@ import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureC
 import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
+import { calculateSafeCameraDistance } from "./CameraCollision.mjs";
 
 const canvas = document.getElementById("renderCanvas");
 const statusText = document.getElementById("engineStatus");
@@ -1217,6 +1219,8 @@ let cameraMode = 1;
 let cameraDebugMode = false;
 let followCameraPosition = null;
 let followCameraTarget = null;
+let followCameraClearanceDistance = null;
+const followCameraRay = new PhysicsRaycastResult();
 let followLookYaw = 0;
 let followLookPitch = 0;
 let followLookActive = false;
@@ -1257,6 +1261,7 @@ function toggleDebugCamera(force = !cameraDebugMode) {
     camera.detachControl(canvas);
     followLookActive = false;
     followLookPointerId = null;
+    followCameraClearanceDistance = null;
     followLookReturning = Math.abs(followLookYaw) > 0.004 || Math.abs(followLookPitch) > 0.004;
   }
   updateCameraLabel();
@@ -1307,8 +1312,54 @@ function updateFollowCamera(force = false) {
     followCameraTarget = Vector3.Lerp(followCameraTarget, target, targetAlpha);
   }
 
-  const offset = followCameraPosition.subtract(followCameraTarget);
+  // The chase camera is a physical observer: never let it cross the terrain or tunnel shell.
+  // Terrain is intentionally one-sided, so camera clipping otherwise looks like transparent ground.
+  const cameraAnchor = position.add(new Vector3(0, 1.2, 0));
+  const desiredCameraOffset = followCameraPosition.subtract(cameraAnchor);
+  const desiredCameraDistance = desiredCameraOffset.length();
+  let permittedCameraDistance = desiredCameraDistance;
+  let cameraOccluded = false;
+  const physics = scene?.getPhysicsEngine?.();
+  if (physics?.raycastToRef && desiredCameraDistance > 0.5) {
+    physics.raycastToRef(
+      cameraAnchor,
+      followCameraPosition,
+      followCameraRay,
+      { ignoreBody: vehicle.aggregate?.body }
+    );
+    if (followCameraRay.hasHit) {
+      const safeDistance = calculateSafeCameraDistance(
+        cameraAnchor,
+        followCameraPosition,
+        followCameraRay.hitPointWorld,
+        0.85
+      );
+      if (safeDistance !== null) {
+        permittedCameraDistance = safeDistance;
+        cameraOccluded = true;
+      }
+    }
+  }
+
+  // Move inward immediately when an obstruction appears; recover outward gently
+  // once the complete camera ray is clear. The position stays on the tested ray.
+  if (!Number.isFinite(followCameraClearanceDistance) || force) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else if (cameraOccluded || permittedCameraDistance < followCameraClearanceDistance) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else {
+    const recovery = 1 - Math.exp(-dt * 4.5);
+    followCameraClearanceDistance += (permittedCameraDistance - followCameraClearanceDistance) * recovery;
+  }
+
+  const cameraDirection = desiredCameraDistance > 1e-6
+    ? desiredCameraOffset.scale(1 / desiredCameraDistance)
+    : new Vector3(0, 0, -1);
+  const resolvedCameraPosition = cameraAnchor.add(cameraDirection.scale(followCameraClearanceDistance));
+  const offset = resolvedCameraPosition.subtract(followCameraTarget);
   const radius = Math.max(0.65, offset.length());
+  labState.cameraOccluded = cameraOccluded;
+  labState.cameraClearanceDistance = Number(followCameraClearanceDistance.toFixed(3));
   camera.target.copyFrom(followCameraTarget);
   camera.radius = radius;
   camera.alpha = Math.atan2(offset.z, offset.x);
@@ -1849,6 +1900,7 @@ async function boot() {
       setCameraMode(1);
       followCameraPosition = null;
       followCameraTarget = null;
+      followCameraClearanceDistance = null;
       updateFollowCamera(true);
     });
 
