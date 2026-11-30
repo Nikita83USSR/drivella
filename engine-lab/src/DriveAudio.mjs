@@ -1,5 +1,8 @@
 const MUSIC_DIRECTORY = new URL("../../assets/music/", import.meta.url);
 const MAX_TRACK_NUMBER = 20;
+const ENGINE_GAIN_SCALE = 3.0;
+const SKID_GAIN_SCALE = 1.6;
+const ROAD_GAIN_SCALE = 1.8;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -31,7 +34,7 @@ export class DriveAudio {
     this.musicEnabled = true;
     this.sfxEnabled = true;
     this.musicVolume = 0.52;
-    this.sfxVolume = 0.8;
+    this.sfxVolume = 1.0;
     this.tracks = [];
     this.queue = [];
     this.queuePosition = 0;
@@ -317,18 +320,18 @@ export class DriveAudio {
     smoothParam(this.engineOsc.frequency, rpm, now, 0.07);
     smoothParam(this.engineOsc2.frequency, rpm * 0.48, now, 0.09);
     smoothParam(this.engineFilter.frequency, 130 + speed * 3.3, now, 0.12);
-    smoothParam(this.engineGain.gain, engineLoad * (0.065 + Math.min(speed / 310, 0.22) * 0.1) * this.sfxVolume, now, 0.12);
+    smoothParam(this.engineGain.gain, engineLoad * (0.065 + Math.min(speed / 310, 0.22) * 0.1) * ENGINE_GAIN_SCALE * this.sfxVolume, now, 0.12);
 
     const drift = driving && speed > 32
       ? clamp((Math.max(slip, rearSlip) - 5) / 30, 0, 1) * clamp(speed / 60, 0, 1)
       : 0;
     const scrub = clamp(Math.max(drift, handbrake ? 0.9 : 0, tireLoad > 1 ? (tireLoad - 1) * 0.65 : 0), 0, 1);
-    smoothParam(this.skidGain.gain, Math.min(0.2, scrub * 0.18) * this.sfxVolume, now, 0.08);
+    smoothParam(this.skidGain.gain, Math.min(0.2, scrub * 0.18) * this.sfxVolume * SKID_GAIN_SCALE, now, 0.08);
     smoothParam(this.skidFilter.frequency, 950 + slip * 38 + speed * 2, now, 0.08);
 
     const rolling = driving && speed > 8 ? clamp(speed / 210, 0, 1) : 0;
     const roadNoise = Math.max(rolling * 0.07, drift * speed / 1500);
-    smoothParam(this.roadGain.gain, Math.min(0.13, roadNoise) * this.sfxVolume, now, 0.12);
+    smoothParam(this.roadGain.gain, Math.min(0.13, roadNoise) * this.sfxVolume * ROAD_GAIN_SCALE, now, 0.12);
     smoothParam(this.roadFilter.frequency, 170 + speed * 2.2, now, 0.15);
   }
 
