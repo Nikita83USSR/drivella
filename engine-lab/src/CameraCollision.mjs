@@ -24,5 +24,5 @@ export function calculateSafeCameraDistance(origin, destination, hitPoint, margi
   const missY = hitPoint.y - (origin.y + dy * t);
   const missZ = hitPoint.z - (origin.z + dz * t);
   if (Math.hypot(missX, missY, missZ) > maxRayError) return null;
-  return Math.max(0.45, t * length - margin);
+  return Math.max(0.05, t * length - margin);
 }
