@@ -119,7 +119,7 @@ const labState = {
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
   vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
-  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
+  vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleRoadTangentX:null,vehicleRoadTangentZ:null,vehicleRoadCrossTrack:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
   vehicleForwardSpeed:0,vehicleLateralSpeed:0,vehicleSlipAngle:0,vehicleSlipAngleDegrees:0,vehicleYawRate:0,vehicleUnwrappedYaw:0,vehicleYawTurns:0,vehicleRearSlipAngle:0,vehicleRearSlipAngleDegrees:0,vehicleFrontGrip:0,vehicleRearGrip:0,vehicleRearHandbrakeGrip:0,vehicleParked:true,
   error:null,
   spatial: null
@@ -1769,6 +1769,12 @@ async function boot() {
         labState.vehicleRoadSurfaceY=roadContact?Number(roadContact.y.toFixed(3)):null;
         labState.vehicleRoadDistance=roadContact?Number(roadContact.distance.toFixed(3)):null;
         labState.vehicleRoadBodyBottomClearance=roadContact?Number((t.y-.21-roadContact.y).toFixed(3)):null;
+        labState.vehicleRoadTangentX=roadContact?.sample?.tangentX??null;
+        labState.vehicleRoadTangentZ=roadContact?.sample?.tangentZ??null;
+        labState.vehicleRoadCrossTrack=roadContact?.sample
+          ?Number(((t.x-roadContact.sample.x)*roadContact.sample.normalX
+            +(t.z-roadContact.sample.z)*roadContact.sample.normalZ).toFixed(3))
+          :null;
         labState.vehicleStableFrames=t.wheelContactCount===4?labState.vehicleStableFrames+1:0;
         camera.target.copyFrom(vehicle.getCameraTarget());
         if(vehicleMeta)vehicleMeta.textContent=`Countach · ${t.speedKmh.toFixed(0)} km/h · slip ${Math.abs(t.slipAngleDegrees).toFixed(1)}° · wheels ${t.wheelContactCount}/4 · roll ${(Math.abs(t.roll)*57.2958).toFixed(1)}°`;
