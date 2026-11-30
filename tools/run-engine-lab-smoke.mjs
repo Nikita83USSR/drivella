@@ -599,10 +599,12 @@ try {
   await page.keyboard.down("w");
   const cruiseSamples=[];
   let cruiseSteer=0;
+  let cruiseRouteSamples=0;
   for(let index=0;index<70;index++){
     const current=await sampleVehicle();
     if(Number.isFinite(current.roadTangentX)&&Number.isFinite(current.roadTangentZ)
       &&Number.isFinite(current.crossTrack)&&Number.isFinite(current.yaw)){
+      cruiseRouteSamples+=1;
       const targetYaw=Math.atan2(current.roadTangentX,current.roadTangentZ);
       const yawError=Math.atan2(Math.sin(targetYaw-current.yaw),Math.cos(targetYaw-current.yaw));
       const demand=Math.max(-1,Math.min(1,yawError*2.6-current.crossTrack*0.10));
@@ -629,15 +631,15 @@ try {
   const cruiseMaxAbsVerticalSpeed=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.velocityY??0)));
   const cruiseMaxAbsJerk=Math.max(0,...cruisePhysicsHistory.map(sample=>Math.abs(sample.forwardJerk??0)));
   const cruiseMaxAbsSuspensionVelocity=Math.max(0,...cruisePhysicsHistory.flatMap(sample=>(sample.wheels??[]).map(wheel=>Math.abs(wheel.suspensionVelocity??0))));
-  if(cruiseSamples.length<60||cruiseMinContacts<4||!cruiseSamples.every(sample=>
+  if(cruiseSamples.length<60||cruiseRouteSamples<60||cruiseMinContacts<4||!cruiseSamples.every(sample=>
     [sample.x,sample.z,sample.speedKmh,sample.pitch,sample.pitchRate].every(Number.isFinite))){
     throw new Error("Long road cruise lost wheel support or produced invalid telemetry: "+JSON.stringify({
-      sampleCount:cruiseSamples.length,cruiseMinContacts,
+      sampleCount:cruiseSamples.length,cruiseRouteSamples,cruiseMinContacts,
       tail:cruiseSamples.slice(-8)
     }));
   }
   console.log("CONTINUOUS ROAD CRUISE PASS",JSON.stringify({
-    durationSeconds:7, samples:cruiseSamples.length, minContacts:cruiseMinContacts,
+    durationSeconds:7, samples:cruiseSamples.length, routeSamples:cruiseRouteSamples, minContacts:cruiseMinContacts,
     maxCrossTrack:cruiseMaxCrossTrack,maxAbsPitch:cruiseMaxAbsPitch,
     maxAbsPitchRate:cruiseMaxAbsPitchRate,maxAbsVerticalSpeed:cruiseMaxAbsVerticalSpeed,
     maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,
