@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
-import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateForwardAcceleration, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
+import { calculatePopUpHeadlightAngle, calculateAckermannAngles, calculateAntiRollForces, calculateLateralTireForce, calculateSpeedSteerLimit, calculateStaticSuspensionCompression, calculateVehicleMotionTelemetry, calculateSuspensionLoad, calculateForwardAcceleration, calculateForwardJerk, calculateSuspensionLengthAlongAxis, calculateSuspensionVelocityAlongAxis, calculateSuspensionTravel, calculateSuspensionTravelVelocity, calculateWheelVisualTravel, calculatePitchStabilityTorque, calculateStabilityControl, calculateTractionLimitedDrive, smoothDriveForce, clampTireForce, measureCountachRigMetrics, wrapVehicleAngle } from "../engine-lab/src/VehicleController.mjs";
 
 const assetDir = new URL("../engine-lab/assets/", import.meta.url);
 const names = [
@@ -117,6 +117,10 @@ assert.equal(staticSuspensionLoad.damperForce,0);
 assert.equal(staticSuspensionLoad.springForce,3120);
 assert.equal(calculateForwardAcceleration({x:1,z:2},{x:1,z:2},{x:0,z:1},1/60),0,
   "Changing the car's heading without changing world velocity must not create artificial forward acceleration.");
+assert.equal(calculateForwardJerk(2.2,null,1/60),0,
+  "The first valid acceleration after a reset must not be compared to an artificial zero sample.");
+assert.ok(Math.abs(calculateForwardJerk(2.2,2.0,1/60)-12)<1e-9,
+  "Forward jerk must begin only after two valid consecutive acceleration samples.");
 assert.equal(calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:1,z:0},.1),10,
   "Forward acceleration must come from the world-velocity delta projected onto the current chassis axis.");
 assert.throws(()=>calculateForwardAcceleration({x:1,z:2},{x:0,z:2},{x:0,z:0},.1),/non-zero horizontal axis/,
@@ -254,6 +258,9 @@ const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleControlle
 const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+assert.ok(vehicleSource.includes("calculateForwardJerk(forwardAcceleration,this.lastPhysicsAcceleration,dt)")
+  && vehicleSource.includes("if(hasPreviousVelocity)this.lastPhysicsAcceleration=forwardAcceleration;"),
+  "Jerk measurements must skip the initial interval after a reset until two valid acceleration samples exist.");
 assert.ok(vehicleSource.includes("calculateForwardAcceleration(velocity,this.lastPhysicsVelocity,bodyForward,dt)"),
   "Longitudinal jerk diagnostics must use world-velocity deltas projected onto the current forward axis, not differences between projections on changing yaw axes.");
 assert.ok(vehicleSource.includes("releaseAllInputs(){")
