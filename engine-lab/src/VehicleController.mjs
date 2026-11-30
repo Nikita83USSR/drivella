@@ -6,7 +6,7 @@ const WHEEL_PARTS=new Set(["front_tyre","front_rims","front_extra_NoMaterial","r
 const WHEELS=Object.freeze([Object.freeze({key:"frontLeft",axle:"front",side:-1}),Object.freeze({key:"frontRight",axle:"front",side:1}),Object.freeze({key:"rearLeft",axle:"rear",side:-1}),Object.freeze({key:"rearRight",axle:"rear",side:1})]);
 // Babylon 9.37.2 PhysicsMotionType enum: STATIC=0, ANIMATED=1, DYNAMIC=2.
 const BODY_MOTION=Object.freeze({STATIC:0,DYNAMIC:2});
-const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,visualSuspensionOffset:.025,suspensionVelocityLimit:1.5,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:6500,maxPitchTorque:9000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
+const P=Object.freeze({mass:1250,cg:.50,spawn:.05,colliderH:.42,rest:.32,rideSag:.06,min:.12,max:.55,maxComp:.20,visualSuspensionOffset:.025,suspensionVelocityLimit:1.5,spring:52000,damper:7200,bump:180000,antiRoll:30000,maxLateralAccel:7.0,rollStiffness:16000,rollDamping:4000,maxRollTorque:9000,pitchDamping:8000,maxPitchTorque:11000,maxForce:26000,maxSteer:.49,engine:8600,driveResponse:9,driveTractionResponse:10,brake:19500,handbrake:12500,parkingBrake:18000,frontGrip:1.28,rearGrip:1.34,rearHandbrakeGrip:.18,frontCornering:6000,rearCornering:5300,tractionMargin:.92,stabilityMinSpeed:2.5,stabilityYawDeadband:.07,stabilitySlipDeadband:.035,stabilitySlipGain:1.7,stabilityBrakeGain:14500,stabilityMaxBrake:2400,stabilityYawTorqueGain:7800,stabilitySlipTorqueGain:14000,stabilityMaxYawTorque:7200,suspensionFilterRate:45,suspensionMissGraceSteps:2,suspensionMissDroopRate:1.8,drag:.46,rolling:.012});
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function normalizeVehicleKey(event){
  const raw=String(event?.key??"").toLowerCase();
@@ -285,7 +285,7 @@ export class VehicleController{
  constructor(scene,{roadSamples,startSample=roadSamples?.[0],model}){
   if(!scene?.getPhysicsEngine?.())throw new Error("Vehicle requires active Havok Physics V2.");
   if(!Array.isArray(roadSamples)||roadSamples.length<2||!startSample)throw new TypeError("Vehicle requires sampled road and spawn point.");
-  this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.driveForceState=0;this.lastPitchTorque=0;this.lastDt=1/60;this.stabilityControlState={enabled:false,active:false,desiredYawRate:0,yawRateError:0,slipAngle:0,brakeForce:0,brakeSide:0,yawTorque:0};this.tractionControlActive=false;this.tractionControlReduction=0;
+  this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.driveForceState=0;this.wheelDriveForceState=new Map(WHEELS.map(w=>[w.key,0]));this.lastPitchTorque=0;this.lastDt=1/60;this.stabilityControlState={enabled:false,active:false,desiredYawRate:0,yawRateError:0,slipAngle:0,brakeForce:0,brakeSide:0,yawTorque:0};this.tractionControlActive=false;this.tractionControlReduction=0;
   this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelSuspensionState=new Map(WHEELS.map(w=>[w.key,{filteredLength:null,missSteps:0}]));this.physicsHistory=[];this.lastPhysicsForwardSpeed=null;this.lastPhysicsAcceleration=0;this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
   const yaw=Math.atan2(startSample.tangentX,startSample.tangentZ),width=clamp(model.bodySize.x*.88,1.72,2.05),length=clamp(model.bodySize.z*.80,3.65,4.05);
   this.unwrappedYaw=yaw;this.initialYaw=yaw;this.lastYaw=yaw;
@@ -558,10 +558,15 @@ export class VehicleController{
    let longitudinal=dragWheel;
    if(rear){
     const requestedDrive=driveRear;
-    const appliedDrive=this.handbrake?requestedDrive:calculateTractionLimitedDrive(requestedDrive,lateral,limit);
-    if(!this.handbrake&&Math.abs(appliedDrive)<Math.abs(requestedDrive)-1){
+    const tractionDrive=this.handbrake?requestedDrive:calculateTractionLimitedDrive(requestedDrive,lateral,limit);
+    const previousDrive=this.wheelDriveForceState.get(w.key)??0;
+    const appliedDrive=this.handbrake
+     ?tractionDrive
+     :smoothDriveForce(previousDrive,tractionDrive,dt,P.driveTractionResponse);
+    this.wheelDriveForceState.set(w.key,appliedDrive);
+    if(!this.handbrake&&Math.abs(tractionDrive)<Math.abs(requestedDrive)-1){
      this.tractionControlActive=true;
-     this.tractionControlReduction=Math.max(this.tractionControlReduction,1-Math.abs(appliedDrive)/Math.max(1,Math.abs(requestedDrive)));
+     this.tractionControlReduction=Math.max(this.tractionControlReduction,1-Math.abs(tractionDrive)/Math.max(1,Math.abs(requestedDrive)));
     }
     longitudinal+=appliedDrive;
    }

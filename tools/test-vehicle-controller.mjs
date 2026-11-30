@@ -153,9 +153,9 @@ assert.equal(calculatePitchStabilityTorque(.30,0),0,
   "A static uphill chassis angle must not be forced back toward world horizontal.");
 assert.equal(calculatePitchStabilityTorque(-.30,0),0,
   "A static downhill chassis angle must not be forced back toward world horizontal.");
-assert.equal(calculatePitchStabilityTorque(.05,2),-9000,
+assert.equal(calculatePitchStabilityTorque(.05,2),-11000,
   "Pitch damping must oppose angular velocity without cancelling static road grade.");
-assert.equal(calculatePitchStabilityTorque(-.05,-2),9000,
+assert.equal(calculatePitchStabilityTorque(-.05,-2),11000,
   "Pitch damping must oppose angular velocity in either direction.");
 const slopeAngle=Math.PI/6,tyreRadiusForSlope=.4,slopeAnchor={x:0,y:0,z:0};
 for(const direction of [-1,1]){
@@ -244,6 +244,8 @@ const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
 const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
+assert.ok(physicsBlock.includes("smoothDriveForce(previousDrive,tractionDrive,dt,P.driveTractionResponse)"),
+  "Traction-limited rear drive force must be filtered per wheel so small spring-load changes do not feed a fore/aft shudder into the chassis.");
 assert.ok(physicsBlock.includes("calculateSuspensionTravelVelocity(suspensionLength,previousLength,dt)"),
   "Damper force must use filtered relative wheel travel so bumps are not missed by a chassis-only velocity projection.");
 assert.ok(physicsBlock.includes("this.physicsHistory.push(historySample)"),

@@ -108,6 +108,7 @@ assert.ok(tracks.some((track) => track.number === audio.currentTrack));
 const status = audio.getStatus();
 assert.equal(status.enabled, true);
 assert.equal(status.sfxEnabled, true);
+assert.equal(status.sfxVolume, 1, "the default SFX master level must be at its new balanced maximum");
 audio.update({
   speedKmh: 112,
   throttle: 0.8,
@@ -117,8 +118,8 @@ audio.update({
   handbrake: false,
   wheels: [{ tireUtilization: 1.12 }, { tireUtilization: 0.96 }]
 }, true);
-assert.ok(audio.engineGain.gain.value > 0, "engine audio must respond to vehicle speed and throttle");
-assert.ok(audio.skidGain.gain.value > 0, "tyre audio must respond to slip telemetry");
+assert.ok(audio.engineGain.gain.value >= 0.24, "the engine must be audible at the SFX maximum without lowering the music near zero");
+assert.ok(audio.skidGain.gain.value >= 0.15, "tyre audio must remain audible after the SFX level rebalance");
 
 audio.toggleMusic();
 assert.equal(audio.getStatus().enabled, false);
