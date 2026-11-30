@@ -320,7 +320,7 @@ function getRoadElevationProfile() {
   const waterFloorConstraints = [];
   const waterDeckFloor = new Array(route.length).fill(-Infinity);
   // Detect crossings at the same spacing used by the physical road mesh.
-  const waterRouteSamples = sampleClosedRoutePoints(MAIN_ROUTE_CONTROL_POINTS, ROAD_SAMPLE_SPACING * 0.5);
+  const waterRouteSamples = sampleClosedRoutePoints(MAIN_ROUTE_CONTROL_POINTS, ROAD_SAMPLE_SPACING * 0.4);
   for (const point of waterRouteSamples) {
     const water = getNearestWaterFeature(point.x, point.z, roadHalfWidth + 9);
     if (!water) continue;
