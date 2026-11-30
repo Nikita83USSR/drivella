@@ -41,6 +41,16 @@ export function calculateSuspensionVelocityAlongAxis(anchorVelocity,suspensionUp
  if(![anchorVelocity?.x,anchorVelocity?.y,anchorVelocity?.z,axisLength].every(Number.isFinite)||axisLength<1e-8) throw new TypeError("Suspension velocity projection requires finite vectors and a non-zero axis.");
  return (anchorVelocity.x*suspensionUp.x+anchorVelocity.y*suspensionUp.y+anchorVelocity.z*suspensionUp.z)/axisLength;
 }
+export function calculateForwardAcceleration(currentVelocity,previousVelocity,forwardAxis,dt){
+ const axisLength=Math.hypot(forwardAxis?.x??0,forwardAxis?.z??0);
+ const values=[currentVelocity?.x,currentVelocity?.z,previousVelocity?.x,previousVelocity?.z,axisLength,dt];
+ if(!values.every(Number.isFinite)||axisLength<1e-8||dt<=0){
+  throw new TypeError("Forward acceleration requires finite velocities, a non-zero horizontal axis and positive time.");
+ }
+ const forwardX=forwardAxis.x/axisLength,forwardZ=forwardAxis.z/axisLength;
+ return ((currentVelocity.x-previousVelocity.x)*forwardX
+   +(currentVelocity.z-previousVelocity.z)*forwardZ)/dt;
+}
 export function calculateSuspensionLoad(compression,suspensionVelocity,bumpCompression=0){
  const springCompressionForce=P.spring*Math.max(0,Number.isFinite(compression)?compression:0);
  const safeVelocity=Number.isFinite(suspensionVelocity)?suspensionVelocity:0;
@@ -289,7 +299,7 @@ export class VehicleController{
   if(!scene?.getPhysicsEngine?.())throw new Error("Vehicle requires active Havok Physics V2.");
   if(!Array.isArray(roadSamples)||roadSamples.length<2||!startSample)throw new TypeError("Vehicle requires sampled road and spawn point.");
   this.scene=scene;this.model=model;this.startSample=startSample;this.metrics=model.metrics;this.mass=P.mass;this.keys=new Set();this.steer=0;this.steerInput=0;this.handbrake=false;this.brake=false;this.throttle=false;this.parked=true;this.driveRequested=0;this.brakeRequested=0;this.driveForceState=0;this.wheelDriveForceState=new Map(WHEELS.map(w=>[w.key,0]));this.lastPitchTorque=0;this.lastDt=1/60;this.stabilityControlState={enabled:false,active:false,desiredYawRate:0,yawRateError:0,slipAngle:0,brakeForce:0,brakeSide:0,yawTorque:0};this.tractionControlActive=false;this.tractionControlReduction=0;
-  this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelSuspensionState=new Map(WHEELS.map(w=>[w.key,{filteredLength:null,missSteps:0}]));this.physicsHistory=[];this.lastPhysicsForwardSpeed=null;this.lastPhysicsAcceleration=0;this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
+  this.wheelContacts=new Map();this.wheelSpin=new Map(WHEELS.map(w=>[w.key,0]));this.wheelSuspensionState=new Map(WHEELS.map(w=>[w.key,{filteredLength:null,missSteps:0}]));this.physicsHistory=[];this.lastPhysicsVelocity=null;this.lastPhysicsAcceleration=0;this.wheelPivots=new Map();this.headlightPivots=new Map();this.headlightCaps=new Map();this.headlightOpticRoots=new Map();this.headlightProjectorAims=new Map();this.headlampCoreMaterials=[];this.headlightDeploy=0;this.headlightDeployTarget=0;this.materials=new Map();this.ray=new PhysicsRaycastResult();this.appliedDriveForceWorld=Vector3.Zero();
   const yaw=Math.atan2(startSample.tangentX,startSample.tangentZ),width=clamp(model.bodySize.x*.88,1.72,2.05),length=clamp(model.bodySize.z*.80,3.65,4.05);
   this.unwrappedYaw=yaw;this.initialYaw=yaw;this.lastYaw=yaw;
   this.colliderDimensions={width,height:P.colliderH,length};
@@ -601,9 +611,10 @@ export class VehicleController{
   for(const c of contacts.values())if(c.hit)this.wheelSpin.set(c.key,(this.wheelSpin.get(c.key)??0)+c.longitudinalSpeed/this.metrics.wheelRadius*dt);
   this.wheelContacts=contacts;
   const previousAcceleration=this.lastPhysicsAcceleration;
-  const forwardAcceleration=(fwd-(this.lastPhysicsForwardSpeed??fwd))/dt;
-  const forwardJerk=this.lastPhysicsForwardSpeed===null?0:(forwardAcceleration-previousAcceleration)/dt;
-  this.lastPhysicsForwardSpeed=fwd;this.lastPhysicsAcceleration=forwardAcceleration;
+  const forwardAcceleration=this.lastPhysicsVelocity===null?0
+   :calculateForwardAcceleration(velocity,this.lastPhysicsVelocity,bodyForward,dt);
+  const forwardJerk=this.lastPhysicsVelocity===null?0:(forwardAcceleration-previousAcceleration)/dt;
+  this.lastPhysicsVelocity={x:velocity.x,z:velocity.z};this.lastPhysicsAcceleration=forwardAcceleration;
   const historySample={
    speedKmh:speed*3.6,forwardAcceleration,forwardJerk,driveRequested:drive,
    totalSpringLoad:[...contacts.values()].reduce((sum,c)=>sum+(c.springForce??0),0),
