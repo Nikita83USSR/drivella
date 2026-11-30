@@ -256,6 +256,13 @@ assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
 assert.ok(vehicleSource.includes("calculateForwardAcceleration(velocity,this.lastPhysicsVelocity,bodyForward,dt)"),
   "Longitudinal jerk diagnostics must use world-velocity deltas projected onto the current forward axis, not differences between projections on changing yaw axes.");
+assert.ok(vehicleSource.includes("releaseAllInputs(){")
+  && vehicleSource.includes("this.keys.clear()")
+  && vehicleSource.includes("clearPhysicsHistory(){")
+  && vehicleSource.includes("this.physicsHistory.length=0"),
+  "The deterministic handling tests must be able to clear held controls and isolate fresh physics samples.");
+assert.ok(vehicleSource.includes("brake:this.brake,handbrake:this.handbrake"),
+  "Physics history must record service-brake and handbrake input on every simulation step.");
 assert.ok(vehicleSource.includes("yaw:Number(yaw.toFixed(4))"),
   "The controller must publish chassis yaw for route-following and stability diagnostics.");
 const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
