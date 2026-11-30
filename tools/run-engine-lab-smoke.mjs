@@ -451,7 +451,7 @@ try {
       maxCompression:s.vehicleMaxSuspensionCompression,averageCompression:s.vehicleAverageSuspensionCompression,
       wheels:s.vehicleWheelDiagnostics?.map(w=>({key:w.key,compression:w.compression,springForce:w.springForce,damperForce:w.damperForce,bumpForce:w.bumpForce,rawSpringForce:w.rawSpringForce,anchorX:w.anchorX,anchorY:w.anchorY,anchorZ:w.anchorZ,wheelCenterX:w.wheelCenterX,wheelCenterY:w.wheelCenterY,wheelCenterZ:w.wheelCenterZ,lateralOffset:w.lateralOffset,suspensionTravel:w.suspensionTravel,suspensionVelocity:w.suspensionVelocity,longitudinalForce:w.longitudinalForce,suspensionLength:w.suspensionLength,pointVelocityY:w.pointVelocityY,contactY:w.contactY})) ,
       lampFlareAnchors:s.legacyEffects?.lampFlareAnchors ?? [],lampFlareAnchoringMaxError:s.legacyEffects?.lampFlareAnchoringMaxError ?? null,
-      bottomClearance:s.vehicleRoadBodyBottomClearance,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
+      bottomClearance:s.vehicleRoadBodyBottomClearance,roadTangentX:s.vehicleRoadTangentX,roadTangentZ:s.vehicleRoadTangentZ,crossTrack:s.vehicleRoadCrossTrack,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
       forwardX:s.vehicleForwardX,forwardZ:s.vehicleForwardZ,roadY:s.vehicleRoadSurfaceY,roadDistance:s.vehicleRoadDistance,
       spawnX:s.vehicleSpawnX,spawnZ:s.vehicleSpawnZ,spawnGrade:s.vehicleSpawnGrade,spawnToProbe:s.vehicleSpawnDistanceFromRoadProbe,
       bodyBottomClearance:s.vehicleRoadBodyBottomClearance,wheelDiagnostics:s.vehicleWheelDiagnostics
@@ -591,6 +591,57 @@ try {
     spinStart,
     spinYawDelta:finalVehicle.unwrappedYaw-spinStart.unwrappedYaw,
     finalVehicle
+  }));
+
+  // A longer, closed-loop cruise follows the sampled road tangent. This
+  // collects real suspension/contact data beyond the short spawn-pad ramp.
+  await page.locator("#renderCanvas").evaluate(canvas=>{canvas.tabIndex=0;canvas.focus();});
+  await page.keyboard.down("w");
+  const cruiseSamples=[];
+  let cruiseSteer=0;
+  for(let index=0;index<70;index++){
+    const current=await sampleVehicle();
+    if(Number.isFinite(current.roadTangentX)&&Number.isFinite(current.roadTangentZ)
+      &&Number.isFinite(current.crossTrack)&&Number.isFinite(current.yaw)){
+      const targetYaw=Math.atan2(current.roadTangentX,current.roadTangentZ);
+      const yawError=Math.atan2(Math.sin(targetYaw-current.yaw),Math.cos(targetYaw-current.yaw));
+      const demand=Math.max(-1,Math.min(1,yawError*2.6-current.crossTrack*0.10));
+      const nextSteer=demand>0.17?1:demand<-.17?-1:0;
+      if(nextSteer!==cruiseSteer){
+        if(cruiseSteer>0)await page.keyboard.up("d");
+        if(cruiseSteer<0)await page.keyboard.up("a");
+        if(nextSteer>0)await page.keyboard.down("d");
+        if(nextSteer<0)await page.keyboard.down("a");
+        cruiseSteer=nextSteer;
+      }
+    }
+    await page.waitForTimeout(100);
+    cruiseSamples.push(await sampleVehicle());
+  }
+  await page.keyboard.up("w");
+  if(cruiseSteer>0)await page.keyboard.up("d");
+  if(cruiseSteer<0)await page.keyboard.up("a");
+  const cruisePhysicsHistory=await page.evaluate(()=>window.__DRIVELLA_LAB__?.vehiclePhysicsHistory??[]);
+  const cruiseMinContacts=Math.min(...cruiseSamples.map(sample=>sample.contacts));
+  const cruiseMaxCrossTrack=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.crossTrack??0)));
+  const cruiseMaxAbsPitch=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.pitch??0)));
+  const cruiseMaxAbsPitchRate=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.pitchRate??0)));
+  const cruiseMaxAbsVerticalSpeed=Math.max(0,...cruiseSamples.map(sample=>Math.abs(sample.velocityY??0)));
+  const cruiseMaxAbsJerk=Math.max(0,...cruisePhysicsHistory.map(sample=>Math.abs(sample.forwardJerk??0)));
+  const cruiseMaxAbsSuspensionVelocity=Math.max(0,...cruisePhysicsHistory.flatMap(sample=>(sample.wheels??[]).map(wheel=>Math.abs(wheel.suspensionVelocity??0))));
+  if(cruiseSamples.length<60||cruiseMinContacts<4||!cruiseSamples.every(sample=>
+    [sample.x,sample.z,sample.speedKmh,sample.pitch,sample.pitchRate].every(Number.isFinite))){
+    throw new Error("Long road cruise lost wheel support or produced invalid telemetry: "+JSON.stringify({
+      sampleCount:cruiseSamples.length,cruiseMinContacts,
+      tail:cruiseSamples.slice(-8)
+    }));
+  }
+  console.log("CONTINUOUS ROAD CRUISE PASS",JSON.stringify({
+    durationSeconds:7, samples:cruiseSamples.length, minContacts:cruiseMinContacts,
+    maxCrossTrack:cruiseMaxCrossTrack,maxAbsPitch:cruiseMaxAbsPitch,
+    maxAbsPitchRate:cruiseMaxAbsPitchRate,maxAbsVerticalSpeed:cruiseMaxAbsVerticalSpeed,
+    maxAbsLongitudinalJerk:cruiseMaxAbsJerk,maxAbsSuspensionVelocity:cruiseMaxAbsSuspensionVelocity,
+    finalSpeedKmh:cruiseSamples.at(-1)?.speedKmh
   }));
 
   const state = await page.evaluate(() => ({
