@@ -13,6 +13,7 @@ on:
       - 'tools/run-engine-lab-smoke.mjs'
       - 'tools/test-spatial-chunks.mjs'
       - 'tools/test-vehicle-controller.mjs'
+      - 'tools/test-camera-collision.mjs'
       - 'tools/test-neon-palette.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
@@ -59,6 +60,8 @@ jobs:
         run: node tools/test-road-curbs.mjs
       - name: Verify the terrain grid stays clear of the road corridor
         run: node tools/test-road-grid-mask.mjs
+      - name: Verify chase-camera world collision and safe clearances
+        run: node tools/test-camera-collision.mjs
       - name: Verify full-height dark tunnel lining and portals
         run: node tools/test-tunnel-network.mjs
       - name: Verify restored numbered music and vehicle audio
