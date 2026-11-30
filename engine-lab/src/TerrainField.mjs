@@ -358,21 +358,36 @@ function getRoadElevationProfile() {
   // Then project the smoothed samples back into the same 20% Lipschitz envelope.
   // The maximum of two functions with this grade bound (smoothed upper envelope
   // and continuous water-deck floor) preserves the bound and bridge clearance.
-  const anchorAfterDeck = heights[0];
   const smoothedHeights = smoothClosedProfile(heights, 2);
+  // The central garage lies on a deliberately flat terrain plateau. Preserve
+  // its zero-height samples as bilateral grade constraints instead of applying
+  // a global vertical offset to the entire closed route.
+  const flatZoneConstraints = [];
+  for (let index = 0; index < route.length; index += 1) {
+    if (Math.hypot(route[index].x, route[index].z) <= 48) {
+      smoothedHeights[index] = 0;
+      flatZoneConstraints.push(cumulative[index]);
+    }
+  }
   const gradeLimitedSmooth = new Array(heights.length);
   for (let index = 0; index < heights.length; index += 1) {
     let upperEnvelope = Infinity;
+    let lowerEnvelope = waterDeckFloor[index];
     for (let source = 0; source < heights.length; source += 1) {
       const along = Math.abs(cumulative[index] - cumulative[source]);
       const loopDistance = Math.min(along, totalLength - along);
       upperEnvelope = Math.min(upperEnvelope, smoothedHeights[source] + maxGrade * loopDistance);
     }
-    gradeLimitedSmooth[index] = upperEnvelope;
+    for (const flatDistance of flatZoneConstraints) {
+      const along = Math.abs(cumulative[index] - flatDistance);
+      const loopDistance = Math.min(along, totalLength - along);
+      upperEnvelope = Math.min(upperEnvelope, maxGrade * loopDistance);
+      lowerEnvelope = Math.max(lowerEnvelope, -maxGrade * loopDistance);
+    }
+    gradeLimitedSmooth[index] = Math.max(upperEnvelope, lowerEnvelope);
   }
-  const anchorCorrection = anchorAfterDeck - gradeLimitedSmooth[0];
   for (let index = 0; index < heights.length; index += 1) {
-    heights[index] = Math.max(gradeLimitedSmooth[index] + anchorCorrection, waterDeckFloor[index]);
+    heights[index] = gradeLimitedSmooth[index];
   }
 
   roadElevationProfile = Object.freeze({
