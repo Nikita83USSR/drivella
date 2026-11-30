@@ -354,12 +354,24 @@ function getRoadElevationProfile() {
   }
 
   // Smooth short-wave terrain variation while retaining the broad route profile.
-  // The water deck floor is a grade-limited envelope and is re-applied after smoothing.
+  // Then project the smoothed samples back into the same 20% Lipschitz envelope.
+  // The maximum of two functions with this grade bound (smoothed upper envelope
+  // and continuous water-deck floor) preserves the bound and bridge clearance.
   const anchorAfterDeck = heights[0];
   const smoothedHeights = smoothClosedProfile(heights, 2);
-  const anchorCorrection = anchorAfterDeck - smoothedHeights[0];
+  const gradeLimitedSmooth = new Array(heights.length);
   for (let index = 0; index < heights.length; index += 1) {
-    heights[index] = Math.max(smoothedHeights[index] + anchorCorrection, waterDeckFloor[index]);
+    let upperEnvelope = Infinity;
+    for (let source = 0; source < heights.length; source += 1) {
+      const along = Math.abs(cumulative[index] - cumulative[source]);
+      const loopDistance = Math.min(along, totalLength - along);
+      upperEnvelope = Math.min(upperEnvelope, smoothedHeights[source] + maxGrade * loopDistance);
+    }
+    gradeLimitedSmooth[index] = upperEnvelope;
+  }
+  const anchorCorrection = anchorAfterDeck - gradeLimitedSmooth[0];
+  for (let index = 0; index < heights.length; index += 1) {
+    heights[index] = Math.max(gradeLimitedSmooth[index] + anchorCorrection, waterDeckFloor[index]);
   }
 
   roadElevationProfile = Object.freeze({
