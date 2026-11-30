@@ -452,6 +452,8 @@ export function roadProfileHeightAt(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) {
     throw new TypeError("roadProfileHeightAt expects finite world coordinates.");
   }
+  // Keep the original level garage apron exactly flat at the centre.
+  if (Math.hypot(x, z) <= 48) return rawTerrainHeight(x, z);
   const nearest = nearestMainRouteSegment(x, z);
   return nearest ? roadProfileHeightAtNearest(nearest) : rawTerrainHeight(x, z);
 }
@@ -462,6 +464,8 @@ export function terrainHeight(x, z) {
   }
 
   const rawHeight = rawTerrainHeight(x, z);
+  // The garage/start apron is intentionally level; route grading begins outside it.
+  if (Math.hypot(x, z) <= 48) return rawHeight;
 
   // A tunnel is a bore through the mountain, not an open cut. Keep the
   // natural upper terrain surface continuous so it forms the mountain roof.
