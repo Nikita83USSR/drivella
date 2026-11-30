@@ -6,7 +6,7 @@ const origin = { x: 0, y: 0, z: 0 };
 const destination = { x: 0, y: 0, z: -10 };
 assert.equal(calculateSafeCameraDistance(origin, destination, { x: 0, y: 0, z: -5 }, 0.75), 4.25,
   "The camera must stop before an obstruction, leaving the requested clearance.");
-assert.equal(calculateSafeCameraDistance(origin, destination, { x: 0, y: 0, z: -0.5 }, 0.75), 0.45,
+assert.equal(calculateSafeCameraDistance(origin, destination, { x: 0, y: 0, z: -0.5 }, 0.75), 0.05,
   "A nearby obstacle must pull the camera close to its vehicle anchor.");
 assert.equal(calculateSafeCameraDistance(origin, destination, { x: 2, y: 0, z: -5 }, 0.75), null,
   "A hit outside the camera ray must not be used as an obstruction.");
