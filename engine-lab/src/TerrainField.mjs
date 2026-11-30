@@ -362,6 +362,7 @@ function getRoadElevationProfile() {
     heights: Object.freeze(heights.slice()),
     edgeLengths: Object.freeze(edgeLengths),
     tangents: Object.freeze(calculateMonotoneProfileTangents(heights, edgeLengths)),
+    waterDeckFloor: Object.freeze(waterDeckFloor.slice()),
     maxGrade
   });
   return roadElevationProfile;
@@ -394,7 +395,17 @@ export function getMainRoadElevationStats() {
 
 function roadProfileHeightAtNearest(nearest) {
   const profile = getRoadElevationProfile();
-  return evaluateRoadProfileSegment(profile, nearest.index, nearest.t);
+  const index = nearest.index;
+  const amount = Math.max(0, Math.min(1, nearest.t));
+  const cubicHeight = evaluateRoadProfileSegment(profile, index, amount);
+  const next = (index + 1) % profile.heights.length;
+  const floorStart = profile.waterDeckFloor[index];
+  const floorEnd = profile.waterDeckFloor[next];
+  if (!Number.isFinite(floorStart) || !Number.isFinite(floorEnd)) return cubicHeight;
+  // The maximum of the water-clearance cones is convex along each short route
+  // segment; its endpoint chord is a conservative continuous lower bound.
+  const continuousDeckFloor = floorStart + (floorEnd - floorStart) * amount;
+  return Math.max(cubicHeight, continuousDeckFloor);
 }
 
 export function roadProfileHeightAt(x, z) {
