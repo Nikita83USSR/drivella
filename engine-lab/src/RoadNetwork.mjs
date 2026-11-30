@@ -50,7 +50,7 @@ function catmullRom(p0, p1, p2, p3, t) {
 
 export function generateMainRoadSamples(
   controlPoints = MAIN_ROUTE_CONTROL_POINTS,
-  sampleSpacing = ROAD_SAMPLE_SPACING
+  sampleSpacing = ROAD_SAMPLE_SPACING * 0.5
 ) {
   const raw = sampleClosedRoutePoints(controlPoints, sampleSpacing);
   const samples = [];
