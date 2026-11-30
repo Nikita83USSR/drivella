@@ -248,6 +248,8 @@ const vehicleSource = await readFile(new URL("../engine-lab/src/VehicleControlle
 const buildWheelsBlock = vehicleSource.slice(vehicleSource.indexOf(" buildWheels(){"), vehicleSource.indexOf(" bodyMatrix(){"));
 assert.ok(buildWheelsBlock.includes("pivot.parent=this.chassis"),
   "Every rendered wheel pivot must be parented to the rigid chassis, not updated as a free world-space object.");
+assert.ok(vehicleSource.includes("yaw:Number(yaw.toFixed(4))"),
+  "The controller must publish chassis yaw for route-following and stability diagnostics.");
 const physicsBlock = vehicleSource.slice(vehicleSource.indexOf(" stepPhysics(){"), vehicleSource.indexOf(" getPhysicsHistory(){"));
 assert.ok(vehicleSource.includes("reboundDampingLimitRatio:.65")
   && vehicleSource.includes("Math.max(damperDemand,minimumDamperForce)"),
