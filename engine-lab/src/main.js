@@ -657,13 +657,14 @@ function createEnvironment(scene) {
   terrainMaterial.specularColor = new Color3(0.045, 0.035, 0.075);
   terrainMaterial.specularPower = 12;
   terrainMaterial.emissiveColor = new Color3(0.001, 0.001, 0.003);
-  // The heightfield is an exterior rock surface, not a transparent two-sided sheet.
-  // Backfaces are discarded; the separately built opaque tunnel shell owns the bore interior.
+  // Keep steep downhill faces visible at grazing camera angles. The mesh remains
+  // opaque and depth-writing; the dedicated tunnel shell still occludes the terrain roof
+  // wherever the camera is inside a tunnel.
   terrainMaterial.alpha = 1;
   terrainMaterial.transparencyMode = StandardMaterial.MATERIAL_OPAQUE;
   terrainMaterial.disableDepthWrite = false;
-  terrainMaterial.backFaceCulling = true;
-  terrainMaterial.twoSidedLighting = false;
+  terrainMaterial.backFaceCulling = false;
+  terrainMaterial.twoSidedLighting = true;
   terrainMaterial.useVertexColors = true;
 
   const roadSamples = generateMainRoadSamples();
