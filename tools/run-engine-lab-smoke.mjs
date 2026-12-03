@@ -453,7 +453,7 @@ try {
       lampFlareAnchors:s.legacyEffects?.lampFlareAnchors ?? [],lampFlareAnchoringMaxError:s.legacyEffects?.lampFlareAnchoringMaxError ?? null,
       bottomClearance:s.vehicleRoadBodyBottomClearance,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
       forwardX:s.vehicleForwardX,forwardZ:s.vehicleForwardZ,roadY:s.vehicleRoadSurfaceY,roadDistance:s.vehicleRoadDistance,
-      spawnX:s.vehicleSpawnX,spawnZ:s.vehicleSpawnZ,spawnGrade:s.vehicleSpawnGrade,spawnToProbe:s.vehicleSpawnDistanceFromRoadProbe,
+      spawnX:s.vehicleSpawnX,spawnZ:s.vehicleSpawnZ,spawnGrade:s.vehicleSpawnGrade,spawnSignedGrade:s.vehicleSpawnSignedGrade,gradeMode:s.vehicleGradeTestMode,spawnToProbe:s.vehicleSpawnDistanceFromRoadProbe,
       bodyBottomClearance:s.vehicleRoadBodyBottomClearance,wheelDiagnostics:s.vehicleWheelDiagnostics
     };
   });
@@ -1084,6 +1084,84 @@ try {
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/engine-lab-spatial-preview.png" });
   console.log("NATIVE GRAPHICS EFFECTS PASS", JSON.stringify({ initialEffects, reflectionTogglePass, restoredEffects }));
+
+  // Separate fresh-scene trials on the steepest non-tunnel uphill and downhill
+  // road samples. This closes the gap in the original flat-road-only acceleration test.
+  const gradeTrialResults = [];
+  for (const direction of ["uphill", "downhill"]) {
+    await page.goto("http://127.0.0.1:" + port + "/engine-lab/?gradeTest=" + direction, {
+      waitUntil: "load"
+    });
+    try {
+      await page.waitForFunction(() => window.__DRIVELLA_LAB__?.ready === true, null, { timeout: 120000 });
+      await page.waitForFunction(() =>
+        window.__DRIVELLA_LAB__?.vehicleReady === true
+        && window.__DRIVELLA_LAB__?.vehicleStableFrames >= 24
+        && window.__DRIVELLA_LAB__?.cameraFollowReady === true,
+        null,
+        { timeout: 120000 }
+      );
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => window.__DRIVELLA_LAB__ || null);
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-startup-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade trial did not initialize: " + JSON.stringify(diagnostic) + " · " + String(error));
+    }
+
+    const start = await sampleVehicle();
+    if (start.gradeMode !== direction
+        || !Number.isFinite(start.spawnSignedGrade)
+        || (direction === "uphill" ? start.spawnSignedGrade < 0.035 : start.spawnSignedGrade > -0.035)
+        || start.contacts !== 4) {
+      throw new Error(direction + " trial did not spawn on the requested road grade: " + JSON.stringify(start));
+    }
+
+    await page.locator("#renderCanvas").evaluate(canvas => {
+      canvas.tabIndex = 0;
+      canvas.focus();
+    });
+    await page.keyboard.down("w");
+    const samples = [];
+    for (let index = 0; index < 15; index += 1) {
+      await page.waitForTimeout(100);
+      samples.push(await sampleVehicle());
+    }
+    await page.keyboard.up("w");
+    await page.waitForTimeout(200);
+
+    const measured = [start, ...samples];
+    const pitches = measured.map(sample => sample.pitch);
+    const maxPitchRange = Math.max(...pitches) - Math.min(...pitches);
+    const maxPitchRate = Math.max(...measured.map(sample => Math.abs(sample.pitchRate)));
+    const minWheelContacts = Math.min(...measured.map(sample => sample.contacts));
+    const maxRoadDistance = Math.max(...measured.map(sample => sample.roadDistance ?? Infinity));
+    const peakSpeedKmh = Math.max(...measured.map(sample => sample.speedKmh));
+    const result = {
+      direction,
+      signedGrade: start.spawnSignedGrade,
+      minWheelContacts,
+      maxPitchRange,
+      maxPitchRate,
+      maxRoadDistance,
+      peakSpeedKmh,
+      samples: samples.map(sample => ({
+        speedKmh: sample.speedKmh,
+        pitch: sample.pitch,
+        pitchRate: sample.pitchRate,
+        contacts: sample.contacts,
+        driveRequested: sample.driveRequested
+      }))
+    };
+    if (minWheelContacts !== 4
+        || maxPitchRange > 0.18
+        || maxPitchRate > 3.5
+        || maxRoadDistance > 7
+        || peakSpeedKmh < 1.5) {
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade acceleration stability failed: " + JSON.stringify(result));
+    }
+    gradeTrialResults.push(result);
+  }
+  console.log("UPHILL / DOWNHILL VEHICLE STABILITY PASS", JSON.stringify(gradeTrialResults));
   console.log("ENGINE LAB PASS", JSON.stringify(state));
   console.log("VEHICLE HANDLING ACCEPTANCE DATA",JSON.stringify(handlingSamples));
   console.log("RUNTIME NETWORK PASS: same-origin requests only.");
