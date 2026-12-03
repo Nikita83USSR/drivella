@@ -740,17 +740,55 @@ try {
     sfxEnabled: state.sfxEnabled
   }));
 
-  await page.keyboard.press("4");
-  await page.waitForFunction(() =>
-    window.__DRIVELLA_LAB__?.cameraMode === 3
-    && window.__DRIVELLA_LAB__?.cameraModeLabel === "LOW CHASE"
-  );
+  // Capture every production chase-camera mode for offline inspection of rendering/depth artifacts.
+  await mkdir("artifacts", { recursive: true });
+  const cameraSweep = [];
+  const chaseModes = [
+    { key: "1", mode: 0, name: "hood" },
+    { key: "2", mode: 1, name: "close" },
+    { key: "3", mode: 2, name: "wide" },
+    { key: "4", mode: 3, name: "low" }
+  ];
+  for (const mode of chaseModes) {
+    await page.keyboard.press(mode.key);
+    await page.waitForFunction(expected =>
+      window.__DRIVELLA_LAB__?.cameraMode === expected
+      && window.__DRIVELLA_LAB__?.cameraFollowReady === true,
+      mode.mode
+    );
+    await page.waitForTimeout(140);
+    const cameraState = await page.evaluate(() => ({
+      mode: window.__DRIVELLA_LAB__?.cameraMode,
+      label: window.__DRIVELLA_LAB__?.cameraModeLabel,
+      occluded: window.__DRIVELLA_LAB__?.cameraOccluded,
+      clearanceDistance: window.__DRIVELLA_LAB__?.cameraClearanceDistance
+    }));
+    if (!Number.isFinite(cameraState.clearanceDistance) || cameraState.clearanceDistance <= 0) {
+      throw new Error("Chase camera did not resolve a finite collision-safe distance: " + JSON.stringify(cameraState));
+    }
+    cameraSweep.push(cameraState);
+    await page.screenshot({ path: "artifacts/engine-lab-follow-camera-" + mode.name + ".png" });
+  }
+
+  // Debug orbit is separate from follow cameras. Capture several oblique terrain/road/mountain/tunnel views.
   await page.mouse.click(512, 320, { button: "middle" });
   await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === true);
-  await page.mouse.move(512, 320);
-  await page.mouse.down({ button: "left" });
-  await page.mouse.move(532, 338, { steps: 4 });
-  await page.mouse.up({ button: "left" });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: "artifacts/engine-lab-camera-orbit-00.png" });
+  const orbitViews = [
+    { dx: 240, dy: 70, file: "artifacts/engine-lab-camera-orbit-01.png" },
+    { dx: 280, dy: -130, file: "artifacts/engine-lab-camera-orbit-02.png" },
+    { dx: -320, dy: 80, file: "artifacts/engine-lab-camera-orbit-03.png" },
+    { dx: -220, dy: -100, file: "artifacts/engine-lab-camera-orbit-04.png" }
+  ];
+  for (const view of orbitViews) {
+    await page.mouse.move(512, 320);
+    await page.mouse.down({ button: "left" });
+    await page.mouse.move(512 + view.dx, 320 + view.dy, { steps: 12 });
+    await page.mouse.up({ button: "left" });
+    await page.waitForTimeout(140);
+    await page.screenshot({ path: view.file });
+  }
   await page.mouse.click(512, 320, { button: "middle" });
   await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === false);
   await page.keyboard.press("2");
@@ -758,11 +796,11 @@ try {
     window.__DRIVELLA_LAB__?.cameraMode === 1
     && window.__DRIVELLA_LAB__?.cameraFollowReady === true
   );
-  console.log("CHASE CAMERA PASS", JSON.stringify(await page.evaluate(() => ({
-    cameraMode: window.__DRIVELLA_LAB__?.cameraMode,
-    cameraModeLabel: window.__DRIVELLA_LAB__?.cameraModeLabel,
+  console.log("CHASE CAMERA SWEEP PASS", JSON.stringify({
+    followModes: cameraSweep,
+    debugOrbitViews: orbitViews.map(view => view.file),
     debugOrbitToggle: window.__DRIVELLA_LAB__?.cameraDebugMode === false
-  }))));
+  }));
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
       legacyEffectsReady: state.legacyEffectsReady,
