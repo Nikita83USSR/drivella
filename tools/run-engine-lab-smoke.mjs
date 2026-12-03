@@ -440,7 +440,7 @@ try {
     const s=window.__DRIVELLA_LAB__;
     return {
       x:s.vehicleX,z:s.vehicleZ,yaw:s.vehicleYaw,unwrappedYaw:s.vehicleUnwrappedYaw,
-      bodyMass:s.vehicleBodyMass,gravityFactor:s.vehicleGravityFactor,physicsStep:s.vehiclePhysicsStep,physicsSubStep:s.vehiclePhysicsSubStep,
+      bodyMass:s.vehicleBodyMass,gravityFactor:s.vehicleGravityFactor,physicsStep:s.vehiclePhysicsStep,physicsSubStep:s.vehiclePhysicsSubStep,physicsTicks:s.vehiclePhysicsTicks,
       engineTimeStepMs:s.vehicleEngineTimeStepMs,deterministicLockstep:s.vehicleDeterministicLockstep,lockstepMaxSteps:s.vehicleLockstepMaxSteps,
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
@@ -1129,42 +1129,105 @@ try {
       canvas.tabIndex = 0;
       canvas.focus();
     });
+    await page.locator("#renderCanvas").evaluate(canvas => {
+      canvas.tabIndex = 0;
+      canvas.focus();
+    });
+    const physicsStart = start.physicsTicks;
     await page.keyboard.down("w");
+    try {
+      // Do not count wall-clock pauses as simulation time. CI may render at only 1 FPS,
+      // while Havok advances in bounded deterministic substeps.
+      await page.waitForFunction(({ baseline }) => {
+        const s = window.__DRIVELLA_LAB__;
+        return s?.vehiclePhysicsTicks >= baseline + 6
+          && s.vehicleParked === false
+          && s.vehicleDriveRequested >= 1500;
+      }, { baseline: physicsStart }, { timeout: 90000 });
+    } catch (error) {
+      const diagnostic = await sampleVehicle();
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-throttle-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade test never established sustained throttle: "
+        + JSON.stringify(diagnostic) + " · " + String(error));
+    }
+
+    const throttleActive = await sampleVehicle();
+    await page.waitForFunction(({ baseline }) =>
+      window.__DRIVELLA_LAB__?.vehiclePhysicsTicks >= baseline + 60,
+      { baseline: throttleActive.physicsTicks },
+      { timeout: 120000 }
+    );
+    const settled = await sampleVehicle();
+    if (settled.parked || settled.driveRequested < 1500 || settled.contacts !== 4) {
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-settle-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade vehicle did not settle with throttle and four contacts: "
+        + JSON.stringify(settled));
+    }
+
+    // The chassis naturally pitches to match a slope when released from its static
+    // parked pose. Measure pitch oscillation only after that expected alignment settles.
     const samples = [];
-    for (let index = 0; index < 15; index += 1) {
-      await page.waitForTimeout(100);
-      samples.push(await sampleVehicle());
+    let lastTicks = settled.physicsTicks;
+    for (let index = 0; index < 12; index += 1) {
+      await page.waitForFunction(({ baseline }) =>
+        window.__DRIVELLA_LAB__?.vehiclePhysicsTicks >= baseline + 15,
+        { baseline: lastTicks },
+        { timeout: 90000 }
+      );
+      const sample = await sampleVehicle();
+      samples.push(sample);
+      lastTicks = sample.physicsTicks;
     }
     await page.keyboard.up("w");
     await page.waitForTimeout(200);
 
-    const measured = [start, ...samples];
-    const pitches = measured.map(sample => sample.pitch);
+    const pitches = samples.map(sample => sample.pitch);
     const maxPitchRange = Math.max(...pitches) - Math.min(...pitches);
-    const maxPitchRate = Math.max(...measured.map(sample => Math.abs(sample.pitchRate)));
-    const minWheelContacts = Math.min(...measured.map(sample => sample.contacts));
-    const maxRoadDistance = Math.max(...measured.map(sample => sample.roadDistance ?? Infinity));
-    const peakSpeedKmh = Math.max(...measured.map(sample => sample.speedKmh));
+    const maxPitchRate = Math.max(...samples.map(sample => Math.abs(sample.pitchRate)));
+    const minWheelContacts = Math.min(...samples.map(sample => sample.contacts));
+    const maxRoadDistance = Math.max(...samples.map(sample => sample.roadDistance ?? Infinity));
+    const peakSpeedKmh = Math.max(settled.speedKmh, ...samples.map(sample => sample.speedKmh));
+    const minSpeedKmh = Math.min(settled.speedKmh, ...samples.map(sample => sample.speedKmh));
+    const maxDriveRequested = Math.max(settled.driveRequested, ...samples.map(sample => sample.driveRequested));
+    const maxRearLongitudinalForce = Math.max(settled.rearLongitudinalForce, ...samples.map(sample => sample.rearLongitudinalForce));
+    const maxTotalLongitudinalForce = Math.max(settled.totalLongitudinalForce, ...samples.map(sample => sample.totalLongitudinalForce));
+    const minTotalSpringLoad = Math.min(settled.totalSpringLoad, ...samples.map(sample => sample.totalSpringLoad));
     const result = {
       direction,
       signedGrade: start.spawnSignedGrade,
+      physicsTicks: { start: physicsStart, throttleActive: throttleActive.physicsTicks, settled: settled.physicsTicks, final: lastTicks },
+      settledPitch: settled.pitch,
       minWheelContacts,
       maxPitchRange,
       maxPitchRate,
       maxRoadDistance,
+      minSpeedKmh,
       peakSpeedKmh,
+      maxDriveRequested,
+      maxRearLongitudinalForce,
+      maxTotalLongitudinalForce,
+      minTotalSpringLoad,
       samples: samples.map(sample => ({
+        physicsTicks: sample.physicsTicks,
         speedKmh: sample.speedKmh,
+        forwardSpeed: sample.forwardSpeed,
         pitch: sample.pitch,
         pitchRate: sample.pitchRate,
         contacts: sample.contacts,
-        driveRequested: sample.driveRequested
+        driveRequested: sample.driveRequested,
+        rearLongitudinalForce: sample.rearLongitudinalForce,
+        totalLongitudinalForce: sample.totalLongitudinalForce,
+        totalSpringLoad: sample.totalSpringLoad,
+        roadDistance: sample.roadDistance
       }))
     };
     if (minWheelContacts !== 4
-        || maxPitchRange > 0.18
-        || maxPitchRate > 3.5
+        || maxPitchRange > 0.12
+        || maxPitchRate > 1.25
         || maxRoadDistance > 7
+        || maxDriveRequested < 1500
+        || maxRearLongitudinalForce < 1000
+        || minTotalSpringLoad <= 0
         || peakSpeedKmh < 1.5) {
       await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-failure.png" }).catch(() => {});
       throw new Error(direction + " grade acceleration stability failed: " + JSON.stringify(result));
