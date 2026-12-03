@@ -18,6 +18,7 @@ import {
   WebGPUEngine
 } from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
+import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult.js";
 import { neonizeGeometryColors } from "./NeonPalette.mjs";
 import { LegacyVisualEffects } from "./LegacyVisualEffects.mjs";
 import { VehicleController } from "./VehicleController.mjs";
@@ -30,6 +31,7 @@ import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureC
 import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
+import { calculateSafeCameraDistance } from "./CameraCollision.mjs";
 
 const canvas = document.getElementById("renderCanvas");
 const statusText = document.getElementById("engineStatus");
@@ -112,6 +114,7 @@ const labState = {
   vehicleReady:false,vehicleWheelbase:null,vehicleTrack:null,vehicleWheelRadius:null,
   cameraMode:1,cameraModeLabel:"CLOSE CHASE",cameraDebugMode:false,cameraFollowReady:false,
   cameraFollowFinite:false,cameraFollowAlpha:null,cameraFollowBeta:null,cameraFollowRadius:null,
+  cameraOccluded:false,cameraClearanceDistance:null,
   audioReady:false,audioContextState:"unavailable",musicTrackCount:0,musicTrackNumbers:[],
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
@@ -1217,6 +1220,8 @@ let cameraMode = 1;
 let cameraDebugMode = false;
 let followCameraPosition = null;
 let followCameraTarget = null;
+const followCameraRay = new PhysicsRaycastResult();
+let followCameraClearanceDistance = NaN;
 let followLookYaw = 0;
 let followLookPitch = 0;
 let followLookActive = false;
@@ -1307,8 +1312,55 @@ function updateFollowCamera(force = false) {
     followCameraTarget = Vector3.Lerp(followCameraTarget, target, targetAlpha);
   }
 
-  const offset = followCameraPosition.subtract(followCameraTarget);
+  // The chase camera is a physical observer: never let it cross terrain or tunnel geometry.
+  // Terrain is intentionally one-sided, so camera clipping can otherwise look like transparent ground.
+  const cameraAnchor = position.add(new Vector3(0, 1.2, 0));
+  const desiredCameraOffset = followCameraPosition.subtract(cameraAnchor);
+  const desiredCameraDistance = desiredCameraOffset.length();
+  let permittedCameraDistance = desiredCameraDistance;
+  let cameraOccluded = false;
+  const physics = scene?.getPhysicsEngine?.();
+
+  if (physics?.raycastToRef && desiredCameraDistance > 0.5) {
+    physics.raycastToRef(
+      cameraAnchor,
+      followCameraPosition,
+      followCameraRay,
+      { ignoreBody: vehicle.aggregate?.body }
+    );
+    if (followCameraRay.hasHit) {
+      const safeDistance = calculateSafeCameraDistance(
+        cameraAnchor,
+        followCameraPosition,
+        followCameraRay.hitPointWorld,
+        0.85
+      );
+      if (safeDistance !== null) {
+        permittedCameraDistance = safeDistance;
+        cameraOccluded = true;
+      }
+    }
+  }
+
+  // Pull inward immediately when an obstruction appears; recover outward gently
+  // after the complete ray clears. The resolved position remains on the tested ray.
+  if (!Number.isFinite(followCameraClearanceDistance) || force) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else if (cameraOccluded || permittedCameraDistance < followCameraClearanceDistance) {
+    followCameraClearanceDistance = permittedCameraDistance;
+  } else {
+    const recovery = 1 - Math.exp(-dt * 4.5);
+    followCameraClearanceDistance += (permittedCameraDistance - followCameraClearanceDistance) * recovery;
+  }
+
+  const cameraDirection = desiredCameraDistance > 1e-6
+    ? desiredCameraOffset.scale(1 / desiredCameraDistance)
+    : new Vector3(0, 0, -1);
+  const resolvedCameraPosition = cameraAnchor.add(cameraDirection.scale(followCameraClearanceDistance));
+  const offset = resolvedCameraPosition.subtract(followCameraTarget);
   const radius = Math.max(0.65, offset.length());
+  labState.cameraOccluded = cameraOccluded;
+  labState.cameraClearanceDistance = Number(followCameraClearanceDistance.toFixed(3));
   camera.target.copyFrom(followCameraTarget);
   camera.radius = radius;
   camera.alpha = Math.atan2(offset.z, offset.x);
