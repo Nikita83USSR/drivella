@@ -1252,13 +1252,28 @@ function updateCameraLabel() {
   if (label) label.textContent = cameraDebugMode ? "CAM · DEBUG ORBIT" : "CAM " + (cameraMode + 1) + " · " + mode;
 }
 
+function resetFollowCameraState() {
+  followCameraPosition = null;
+  followCameraTarget = null;
+  followCameraClearanceDistance = NaN;
+  labState.cameraFollowReady = false;
+  labState.cameraFollowFinite = false;
+}
+
 function setCameraMode(nextMode) {
-  cameraMode = ((nextMode % CAMERA_MODES.length) + CAMERA_MODES.length) % CAMERA_MODES.length;
+  const resolvedMode = ((nextMode % CAMERA_MODES.length) + CAMERA_MODES.length) % CAMERA_MODES.length;
+  if (resolvedMode !== cameraMode) {
+    cameraMode = resolvedMode;
+    // Do not interpolate a camera through the car when switching hood/chase modes.
+    // Rebuild its target ray on the next frame and test the new position from scratch.
+    resetFollowCameraState();
+  }
   updateCameraLabel();
 }
 
 function toggleDebugCamera(force = !cameraDebugMode) {
   if (!camera) return;
+  const wasDebugCamera = cameraDebugMode;
   cameraDebugMode = Boolean(force);
   if (cameraDebugMode) {
     camera.attachControl(canvas, true);
@@ -1268,6 +1283,7 @@ function toggleDebugCamera(force = !cameraDebugMode) {
     followLookActive = false;
     followLookPointerId = null;
     followLookReturning = Math.abs(followLookYaw) > 0.004 || Math.abs(followLookPitch) > 0.004;
+    if (wasDebugCamera) resetFollowCameraState();
   }
   updateCameraLabel();
 }
