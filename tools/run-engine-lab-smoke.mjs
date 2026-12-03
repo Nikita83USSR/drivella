@@ -809,6 +809,59 @@ try {
     debugOrbitViews: orbitViews.map(view => view.file),
     debugOrbitToggle
   }));
+
+  // Controlled A/B render captures: keep the scene, vehicle pose and camera fixed,
+  // then disable one visual layer at a time. Restore the exact initial checkbox state
+  // after every capture so this diagnostic never changes the player's saved setup.
+  const fxInputs = page.locator('#fxPanel input[data-effect]');
+  const fxDefaults = await fxInputs.evaluateAll(inputs => inputs.map(input => ({
+    name: input.dataset.effect,
+    checked: input.checked
+  })));
+  const setFx = async (name, enabled) => {
+    const input = page.locator('#fxPanel input[data-effect="' + name + '"]');
+    const current = await input.isChecked();
+    if (current !== enabled) {
+      if (enabled) await input.check();
+      else await input.uncheck();
+    }
+  };
+  const restoreFxDefaults = async () => {
+    for (const item of fxDefaults) await setFx(item.name, item.checked);
+  };
+  await page.keyboard.press("3");
+  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraMode === 2);
+  await page.keyboard.press("F4");
+  await page.waitForFunction(() =>
+    document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "false"
+  );
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: "artifacts/engine-lab-fx-baseline-wide.png" });
+  const fxScenarios = [
+    { name: "no-atmosphere", off: ["atmosphere"] },
+    { name: "no-horizon-sun", off: ["sun"] },
+    { name: "no-ssao", off: ["ssao"] },
+    { name: "no-god-rays", off: ["godRays"] },
+    { name: "no-lens-flares", off: ["lensFlares"] },
+    { name: "no-transparent-atmosphere-stack", off: ["sun", "atmosphere", "godRays", "lensFlares"] }
+  ];
+  for (const scenario of fxScenarios) {
+    await restoreFxDefaults();
+    for (const effect of scenario.off) await setFx(effect, false);
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: "artifacts/engine-lab-fx-" + scenario.name + ".png" });
+  }
+  await restoreFxDefaults();
+  await page.waitForTimeout(260);
+  await page.keyboard.press("F4");
+  await page.waitForFunction(() =>
+    document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "true"
+  );
+  console.log("RENDER FX A-B PASS", JSON.stringify({
+    captured: ["baseline-wide", ...fxScenarios.map(scenario => scenario.name)],
+    restoredInitialFxState: fxDefaults
+  }));
+
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
       legacyEffectsReady: state.legacyEffectsReady,
