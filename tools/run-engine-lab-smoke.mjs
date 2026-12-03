@@ -1134,6 +1134,7 @@ try {
       canvas.focus();
     });
     const physicsStart = start.physicsTicks;
+    const physicsStart = start.physicsTicks;
     await page.keyboard.down("w");
     try {
       // Do not count wall-clock pauses as simulation time. CI may render at only 1 FPS,
@@ -1187,7 +1188,7 @@ try {
     const minWheelContacts = Math.min(...samples.map(sample => sample.contacts));
     const maxRoadDistance = Math.max(...samples.map(sample => sample.roadDistance ?? Infinity));
     const peakSpeedKmh = Math.max(settled.speedKmh, ...samples.map(sample => sample.speedKmh));
-    const minSpeedKmh = Math.min(settled.speedKmh, ...samples.map(sample => sample.speedKmh));
+    const peakForwardSpeed = Math.max(settled.forwardSpeed, ...samples.map(sample => sample.forwardSpeed));
     const maxDriveRequested = Math.max(settled.driveRequested, ...samples.map(sample => sample.driveRequested));
     const maxRearLongitudinalForce = Math.max(settled.rearLongitudinalForce, ...samples.map(sample => sample.rearLongitudinalForce));
     const maxTotalLongitudinalForce = Math.max(settled.totalLongitudinalForce, ...samples.map(sample => sample.totalLongitudinalForce));
@@ -1201,8 +1202,8 @@ try {
       maxPitchRange,
       maxPitchRate,
       maxRoadDistance,
-      minSpeedKmh,
       peakSpeedKmh,
+      peakForwardSpeed,
       maxDriveRequested,
       maxRearLongitudinalForce,
       maxTotalLongitudinalForce,
@@ -1228,7 +1229,8 @@ try {
         || maxDriveRequested < 1500
         || maxRearLongitudinalForce < 1000
         || minTotalSpringLoad <= 0
-        || peakSpeedKmh < 1.5) {
+        || peakSpeedKmh < 1.5
+        || peakForwardSpeed < 0.5) {
       await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-failure.png" }).catch(() => {});
       throw new Error(direction + " grade acceleration stability failed: " + JSON.stringify(result));
     }
