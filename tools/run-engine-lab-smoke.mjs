@@ -766,6 +766,10 @@ try {
     if (!Number.isFinite(cameraState.clearanceDistance) || cameraState.clearanceDistance <= 0) {
       throw new Error("Chase camera did not resolve a finite collision-safe distance: " + JSON.stringify(cameraState));
     }
+    if (!cameraState.occluded && cameraState.clearanceDistance < 0.75) {
+      throw new Error("Camera mode transition left the camera collapsed against the vehicle without a world obstruction: "
+        + JSON.stringify(cameraState));
+    }
     cameraSweep.push(cameraState);
     await page.screenshot({ path: "artifacts/engine-lab-follow-camera-" + mode.name + ".png" });
   }
