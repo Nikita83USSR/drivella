@@ -28,7 +28,7 @@ import { registerTunnelCorridors, terrainChunkLayer, terrainCollisionIncludesCel
 import { generateBiomePlacements } from "./BiomeField.mjs";
 import { buildHydrologyChunkGeometry, classifyRoadHydrologyCrossings, getHydrologyStats } from "./HydrologyField.mjs";
 import { buildRoadChunkGeometry, buildRoadCurbChunkGeometry, buildRoadFurnitureChunkGeometry, generateMainRoadSamples, getRoadStats, getRoadFurnitureStats, nearestRoadSurfaceHeight, nearestRoadSurfaceInfo, ROAD_HALF_WIDTH, ROAD_SHOULDER_WIDTH } from "./RoadNetwork.mjs";
-import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
+import { buildTunnelChunkGeometry, detectTunnelSegments, getTunnelStats, isTunnelSampleIndex, TUNNEL_FLOOR_SUPPORT_HALF_WIDTH } from "./TunnelNetwork.mjs";
 
 import { createRoadGridExclusionIndex } from "./RoadGridMask.mjs";
 import { calculateSafeCameraDistance } from "./CameraCollision.mjs";
@@ -119,7 +119,7 @@ const labState = {
   currentMusicTrack:null,musicEnabled:true,sfxEnabled:true,
   vehicleWheelContacts:0,vehicleStableFrames:0,vehicleSpeedKmh:0,vehicleRoll:0,vehiclePitch:0,vehiclePitchRate:0,vehiclePitchTorque:0,vehicleYaw:0,vehicleSteer:0,vehicleHandbrake:false,vehicleStabilityEnabled:false,vehicleStabilityActive:false,vehicleStabilityBrakeForce:0,vehicleStabilityBrakeSide:0,vehicleStabilityYawTorque:0,vehicleTargetYawRate:0,vehicleYawRateError:0,vehicleStabilitySlipAngleDegrees:0,vehicleTractionControlActive:false,vehicleTractionControlReduction:0,
   vehicleX:0,vehicleY:0,vehicleZ:0,vehicleBodyMass:0,vehicleGravityFactor:1,vehiclePhysicsStep:0,vehiclePhysicsSubStep:0,vehicleEngineTimeStepMs:0,vehicleDeterministicLockstep:false,vehicleLockstepMaxSteps:0,vehicleDriveRequested:0,vehicleTotalSpringLoad:0,vehicleRearLongitudinalForce:0,vehicleTotalLongitudinalForce:0,
-  vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnDistanceFromRoadProbe:null,
+  vehicleSpawnX:null,vehicleSpawnZ:null,vehicleSpawnGrade:null,vehicleSpawnSignedGrade:null,vehicleGradeTestMode:null,vehicleSpawnDistanceFromRoadProbe:null,
   vehicleRoadSurfaceY:null,vehicleRoadDistance:null,vehicleRoadBodyBottomClearance:null,vehicleVelocityX:0,vehicleVelocityY:0,vehicleVelocityZ:0,vehicleMaxSuspensionCompression:0,vehicleAverageSuspensionCompression:0,vehicleAppliedForceX:0,vehicleAppliedForceZ:0,vehicleForwardX:0,vehicleForwardZ:0,vehicleWheelDiagnostics:[],capturePhysicsHistory:false,vehiclePhysicsHistory:[],
   vehicleForwardSpeed:0,vehicleLateralSpeed:0,vehicleSlipAngle:0,vehicleSlipAngleDegrees:0,vehicleYawRate:0,vehicleUnwrappedYaw:0,vehicleYawTurns:0,vehicleRearSlipAngle:0,vehicleRearSlipAngleDegrees:0,vehicleFrontGrip:0,vehicleRearGrip:0,vehicleRearHandbrakeGrip:0,vehicleParked:true,
   error:null,
@@ -1456,6 +1456,37 @@ function findStableRoadProbeSample(samples, excludedSample = null, minSeparation
   return best;
 }
 
+function findDirectionalGradeRoadSample(samples, tunnelSegments, direction) {
+  if (direction !== "uphill" && direction !== "downhill") {
+    throw new TypeError("Grade test mode must be uphill or downhill.");
+  }
+  let best = null;
+  let bestDirectionalGrade = 0.035;
+  for (let index = 0; index < samples.length; index += 1) {
+    if (isTunnelSampleIndex(index, tunnelSegments, samples.length)) continue;
+    const previous = samples[(index - 1 + samples.length) % samples.length];
+    const current = samples[index];
+    const next = samples[(index + 1) % samples.length];
+    if (Math.hypot(current.x, current.z) < 32) continue;
+    if (Math.abs(current.bank ?? 0) > 0.08) continue;
+
+    const distance = Math.hypot(next.x - previous.x, next.z - previous.z);
+    if (distance < 0.001) continue;
+    const signedGrade = (next.y - previous.y) / distance;
+    const directionalGrade = direction === "uphill" ? signedGrade : -signedGrade;
+    if (directionalGrade > bestDirectionalGrade) {
+      bestDirectionalGrade = directionalGrade;
+      best = {
+        sample: current,
+        grade: Math.abs(signedGrade),
+        signedGrade,
+        index
+      };
+    }
+  }
+  return best;
+}
+
 function spawnDynamicBox(x, y, z) {
   if (!labState.physicsReady) return null;
   const box = MeshBuilder.CreateBox("runtime-test-crate", { size: 5 }, scene);
@@ -1516,8 +1547,15 @@ async function enableHavokPhysics() {
     }
     const roadProbeTarget = findStableRoadProbeSample(roadSamples);
     if (!roadProbeTarget) throw new Error("Could not select a flat road segment for Havok contact test.");
-    const vehicleSpawnTarget = findStableRoadProbeSample(roadSamples, roadProbeTarget.sample, 18);
-    if (!vehicleSpawnTarget) throw new Error("Could not select a second flat road segment for the vehicle.");
+    const gradeTestMode = new URLSearchParams(window.location.search).get("gradeTest");
+    const vehicleSpawnTarget = gradeTestMode
+      ? findDirectionalGradeRoadSample(roadSamples, tunnels, gradeTestMode)
+      : findStableRoadProbeSample(roadSamples, roadProbeTarget.sample, 18);
+    if (!vehicleSpawnTarget) {
+      throw new Error(gradeTestMode
+        ? `Could not select a safe non-tunnel road segment for the ${gradeTestMode} test.`
+        : "Could not select a second flat road segment for the vehicle.");
+    }
     const vehicleSpawnDistance = Math.hypot(
       vehicleSpawnTarget.sample.x-roadProbeTarget.sample.x,
       vehicleSpawnTarget.sample.z-roadProbeTarget.sample.z
@@ -1527,6 +1565,18 @@ async function enableHavokPhysics() {
     labState.vehicleSpawnX = Number(vehicleSpawnTarget.sample.x.toFixed(3));
     labState.vehicleSpawnZ = Number(vehicleSpawnTarget.sample.z.toFixed(3));
     labState.vehicleSpawnGrade = Number(vehicleSpawnTarget.grade.toFixed(5));
+    labState.vehicleSpawnSignedGrade = Number(
+      (vehicleSpawnTarget.signedGrade
+        ?? ((roadSamples[(vehicleSpawnTarget.index + 1) % roadSamples.length].y
+          - roadSamples[(vehicleSpawnTarget.index - 1 + roadSamples.length) % roadSamples.length].y)
+          / Math.max(0.001, Math.hypot(
+            roadSamples[(vehicleSpawnTarget.index + 1) % roadSamples.length].x
+              - roadSamples[(vehicleSpawnTarget.index - 1 + roadSamples.length) % roadSamples.length].x,
+            roadSamples[(vehicleSpawnTarget.index + 1) % roadSamples.length].z
+              - roadSamples[(vehicleSpawnTarget.index - 1 + roadSamples.length) % roadSamples.length].z
+          )))).toFixed(5)
+    );
+    labState.vehicleGradeTestMode = gradeTestMode;
     labState.vehicleSpawnDistanceFromRoadProbe = Number(vehicleSpawnDistance.toFixed(2));
     chunkManager.update(vehicle.getPosition());
     lastVehicleChunkPosition = vehicle.getPosition();
