@@ -76,9 +76,10 @@ assert.ok(
     && resetBlock.includes("followCameraClearanceDistance = NaN;")
     && resetBlock.includes("labState.cameraFollowReady = false;"),
   "Resetting camera state must discard stale position, target and collision clearance.");
-assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = false;")
-    && mainSource.includes("terrainMaterial.twoSidedLighting = true;"),
-  "Opaque terrain must remain visible from steep back-facing angles instead of revealing the sky.");
+assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = true;")
+    && mainSource.includes("terrainMaterial.twoSidedLighting = false;")
+    && mainSource.includes("terrainMaterial.disableDepthWrite = false;"),
+  "The exterior heightfield must discard backfaces and write opaque depth; the separate tunnel liner owns interior visibility.");
 
 const minDepthMatch = mainSource.match(/camera\.minZ\s*=\s*([0-9.]+);/);
 const maxDepthMatch = mainSource.match(/camera\.maxZ\s*=\s*([0-9.]+);/);
