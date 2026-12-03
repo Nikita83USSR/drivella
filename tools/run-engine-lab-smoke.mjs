@@ -830,7 +830,15 @@ try {
     for (const item of fxDefaults) await setFx(item.name, item.checked);
   };
   await page.keyboard.press("3");
-  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraMode === 2);
+  await page.waitForFunction(() => {
+    const cameraState = window.__DRIVELLA_LAB__;
+    return cameraState?.cameraMode === 2
+      && cameraState.cameraFollowReady === true
+      && cameraState.cameraFollowFinite === true
+      && Number.isFinite(cameraState.cameraClearanceDistance)
+      && (!cameraState.cameraOccluded || cameraState.cameraClearanceDistance >= 0.75);
+  });
+  await page.waitForTimeout(220);
   await page.keyboard.press("F4");
   await page.waitForFunction(() =>
     document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "false"
