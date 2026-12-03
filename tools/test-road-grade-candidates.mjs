@@ -12,6 +12,7 @@ for (let index = 0; index < samples.length; index += 1) {
   const previous = samples[(index - 1 + samples.length) % samples.length];
   const current = samples[index];
   const next = samples[(index + 1) % samples.length];
+  if (Math.hypot(current.x, current.z) < 32) continue;
   if (Math.abs(current.bank ?? 0) > 0.08) continue;
 
   const horizontalDistance = Math.hypot(next.x - previous.x, next.z - previous.z);
@@ -40,6 +41,11 @@ console.log("GRADE ROAD CANDIDATES PASS", JSON.stringify({
   sampleCount: samples.length,
   tunnelCount: tunnels.length,
   elevation: getMainRoadElevationStats(),
+  candidatesOutsideStartApron: candidates.length,
   uphill,
-  downhill
+  downhill,
+  strongestUphill: candidates.filter(item => item.signedGrade > 0)
+    .sort((a, b) => b.signedGrade - a.signedGrade).slice(0, 5),
+  strongestDownhill: candidates.filter(item => item.signedGrade < 0)
+    .sort((a, b) => a.signedGrade - b.signedGrade).slice(0, 5)
 }));
