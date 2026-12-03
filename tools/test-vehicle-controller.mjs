@@ -121,8 +121,13 @@ assert.ok(upwardSuspensionLoad.damperForce<0&&upwardSuspensionLoad.springForce<s
   "The damper must oppose chassis motion toward extension.");
 assert.ok(downwardSuspensionLoad.damperForce>0&&downwardSuspensionLoad.springForce>staticSuspensionLoad.springForce,
   "The damper must resist compression instead of amplifying it.");
-assert.equal(calculateSuspensionLoad(.06,1).springForce,0,
-  "A fast extension must not pull the tyre down through a negative spring load.");
+const fastReboundLoad=calculateSuspensionLoad(.06,1);
+assert.equal(fastReboundLoad.damperForce,-2028,
+  "Rebound damping must be capped to 65% of the current spring load.");
+assert.equal(fastReboundLoad.springForce,1092,
+  "A fast rebound must retain positive wheel support instead of unloading the tyre.");
+assert.equal(calculateSuspensionLoad(.06,-1).damperForce,7200,
+  "The rebound limiter must not reduce compression damping.");
 assert.ok(calculateSuspensionLoad(.06,0,.03).springForce<=26000,
   "The progressive bump stop must respect the per-corner force ceiling.");
 assert.equal(calculateSuspensionTravel(.02),.12);

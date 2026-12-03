@@ -440,7 +440,7 @@ try {
     const s=window.__DRIVELLA_LAB__;
     return {
       x:s.vehicleX,z:s.vehicleZ,yaw:s.vehicleYaw,unwrappedYaw:s.vehicleUnwrappedYaw,
-      bodyMass:s.vehicleBodyMass,gravityFactor:s.vehicleGravityFactor,physicsStep:s.vehiclePhysicsStep,physicsSubStep:s.vehiclePhysicsSubStep,
+      bodyMass:s.vehicleBodyMass,gravityFactor:s.vehicleGravityFactor,physicsStep:s.vehiclePhysicsStep,physicsSubStep:s.vehiclePhysicsSubStep,physicsTicks:s.vehiclePhysicsTicks,
       engineTimeStepMs:s.vehicleEngineTimeStepMs,deterministicLockstep:s.vehicleDeterministicLockstep,lockstepMaxSteps:s.vehicleLockstepMaxSteps,
       yawTurns:s.vehicleYawTurns,speedKmh:s.vehicleSpeedKmh,forwardSpeed:s.vehicleForwardSpeed,
       lateralSpeed:s.vehicleLateralSpeed,slipDegrees:s.vehicleSlipAngleDegrees,
@@ -453,7 +453,7 @@ try {
       lampFlareAnchors:s.legacyEffects?.lampFlareAnchors ?? [],lampFlareAnchoringMaxError:s.legacyEffects?.lampFlareAnchoringMaxError ?? null,
       bottomClearance:s.vehicleRoadBodyBottomClearance,appliedForceX:s.vehicleAppliedForceX,appliedForceZ:s.vehicleAppliedForceZ,
       forwardX:s.vehicleForwardX,forwardZ:s.vehicleForwardZ,roadY:s.vehicleRoadSurfaceY,roadDistance:s.vehicleRoadDistance,
-      spawnX:s.vehicleSpawnX,spawnZ:s.vehicleSpawnZ,spawnGrade:s.vehicleSpawnGrade,spawnToProbe:s.vehicleSpawnDistanceFromRoadProbe,
+      spawnX:s.vehicleSpawnX,spawnZ:s.vehicleSpawnZ,spawnGrade:s.vehicleSpawnGrade,spawnSignedGrade:s.vehicleSpawnSignedGrade,gradeMode:s.vehicleGradeTestMode,spawnToProbe:s.vehicleSpawnDistanceFromRoadProbe,
       bodyBottomClearance:s.vehicleRoadBodyBottomClearance,wheelDiagnostics:s.vehicleWheelDiagnostics
     };
   });
@@ -467,6 +467,76 @@ try {
   if(beforeDrive.speedKmh>1.0||beforeDrive.parked!==true||beforeDrive.contacts!==4)throw new Error("Vehicle must remain parked with four wheel ray contacts before driver input: "+JSON.stringify(beforeDrive));
   if(Math.abs(beforeDrive.bodyMass-1250)>.5||Math.abs(beforeDrive.gravityFactor-1)>.001)throw new Error("Havok vehicle mass/gravity mismatch: "+JSON.stringify(beforeDrive));
   if(Math.abs(beforeDrive.physicsStep-1/60)>.00001||Math.abs(beforeDrive.physicsSubStep)>.001||Math.abs(beforeDrive.engineTimeStepMs-1000/60)>.02||beforeDrive.deterministicLockstep!==true||beforeDrive.lockstepMaxSteps!==4)throw new Error("Babylon Engine and Havok are not using bounded deterministic 60 Hz lockstep: "+JSON.stringify(beforeDrive));
+  // Controlled A/B render captures: keep the scene, vehicle pose and camera fixed,
+  // then disable one visual layer at a time. Restore the exact initial checkbox state
+  // after every capture so this diagnostic never changes the player's saved setup.
+  const fxInputs = page.locator('#fxPanel input[data-effect]');
+  const fxDefaults = await fxInputs.evaluateAll(inputs => inputs.map(input => ({
+    name: input.dataset.effect,
+    checked: input.checked
+  })));
+  const setFx = async (name, enabled) => {
+    const input = page.locator('#fxPanel input[data-effect="' + name + '"]');
+    const current = await input.isChecked();
+    if (current !== enabled) {
+      if (enabled) await input.check();
+      else await input.uncheck();
+    }
+  };
+  const restoreFxDefaults = async () => {
+    for (const item of fxDefaults) await setFx(item.name, item.checked);
+  };
+  await page.keyboard.press("3");
+  await page.waitForFunction(() => {
+    const cameraState = window.__DRIVELLA_LAB__;
+    return cameraState?.cameraMode === 2
+      && cameraState.cameraFollowReady === true
+      && cameraState.cameraFollowFinite === true
+      && Number.isFinite(cameraState.cameraClearanceDistance)
+      && (!cameraState.cameraOccluded || cameraState.cameraClearanceDistance >= 0.75);
+  });
+  await page.waitForTimeout(220);
+  await page.keyboard.press("F4");
+  await page.waitForFunction(() =>
+    document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "false"
+  );
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: "artifacts/engine-lab-fx-baseline-wide.png" });
+  const fxScenarios = [
+    { name: "no-atmosphere", off: ["atmosphere"] },
+    { name: "no-horizon-sun", off: ["sun"] },
+    { name: "no-ssao", off: ["ssao"] },
+    { name: "no-god-rays", off: ["godRays"] },
+    { name: "no-lens-flares", off: ["lensFlares"] },
+    { name: "no-transparent-atmosphere-stack", off: ["sun", "atmosphere", "godRays", "lensFlares"] }
+  ];
+  for (const scenario of fxScenarios) {
+    await restoreFxDefaults();
+    for (const effect of scenario.off) await setFx(effect, false);
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: "artifacts/engine-lab-fx-" + scenario.name + ".png" });
+  }
+  await restoreFxDefaults();
+  await page.waitForTimeout(260);
+  await page.keyboard.press("F4");
+  await page.waitForFunction(() =>
+    document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "true"
+  );
+  // Restore the standard close-chase camera before downstream smoke assertions.
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => {
+    const cameraState = window.__DRIVELLA_LAB__;
+    return cameraState?.cameraMode === 1
+      && cameraState.cameraModeLabel === "CLOSE CHASE"
+      && cameraState.cameraFollowReady === true
+      && cameraState.cameraFollowFinite === true;
+  });
+  await page.waitForTimeout(180);
+  console.log("RENDER FX A-B PASS", JSON.stringify({
+    captured: ["baseline-wide", ...fxScenarios.map(scenario => scenario.name)],
+    restoredInitialFxState: fxDefaults
+  }));
+
   const handlingSamples={beforeDrive};
   await page.keyboard.down("w");
   await page.waitForTimeout(180);
@@ -740,17 +810,60 @@ try {
     sfxEnabled: state.sfxEnabled
   }));
 
-  await page.keyboard.press("4");
-  await page.waitForFunction(() =>
-    window.__DRIVELLA_LAB__?.cameraMode === 3
-    && window.__DRIVELLA_LAB__?.cameraModeLabel === "LOW CHASE"
-  );
+  // Capture every production chase-camera mode for offline inspection of rendering/depth artifacts.
+  await mkdir("artifacts", { recursive: true });
+  const cameraSweep = [];
+  const chaseModes = [
+    { key: "1", mode: 0, name: "hood" },
+    { key: "2", mode: 1, name: "close" },
+    { key: "3", mode: 2, name: "wide" },
+    { key: "4", mode: 3, name: "low" }
+  ];
+  for (const mode of chaseModes) {
+    await page.keyboard.press(mode.key);
+    await page.waitForFunction(expected =>
+      window.__DRIVELLA_LAB__?.cameraMode === expected
+      && window.__DRIVELLA_LAB__?.cameraFollowReady === true,
+      mode.mode
+    );
+    await page.waitForTimeout(140);
+    const cameraState = await page.evaluate(() => ({
+      mode: window.__DRIVELLA_LAB__?.cameraMode,
+      label: window.__DRIVELLA_LAB__?.cameraModeLabel,
+      occluded: window.__DRIVELLA_LAB__?.cameraOccluded,
+      clearanceDistance: window.__DRIVELLA_LAB__?.cameraClearanceDistance
+    }));
+    if (!Number.isFinite(cameraState.clearanceDistance) || cameraState.clearanceDistance <= 0) {
+      throw new Error("Chase camera did not resolve a finite collision-safe distance: " + JSON.stringify(cameraState));
+    }
+    if (!cameraState.occluded && cameraState.clearanceDistance < 0.75) {
+      throw new Error("Camera mode transition left the camera collapsed against the vehicle without a world obstruction: "
+        + JSON.stringify(cameraState));
+    }
+    cameraSweep.push(cameraState);
+    await page.screenshot({ path: "artifacts/engine-lab-follow-camera-" + mode.name + ".png" });
+  }
+
+
+  // Debug orbit is separate from follow cameras. Capture several oblique terrain/road/mountain/tunnel views.
   await page.mouse.click(512, 320, { button: "middle" });
   await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === true);
-  await page.mouse.move(512, 320);
-  await page.mouse.down({ button: "left" });
-  await page.mouse.move(532, 338, { steps: 4 });
-  await page.mouse.up({ button: "left" });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: "artifacts/engine-lab-camera-orbit-00.png" });
+  const orbitViews = [
+    { dx: 240, dy: 70, file: "artifacts/engine-lab-camera-orbit-01.png" },
+    { dx: 280, dy: -130, file: "artifacts/engine-lab-camera-orbit-02.png" },
+    { dx: -320, dy: 80, file: "artifacts/engine-lab-camera-orbit-03.png" },
+    { dx: -220, dy: -100, file: "artifacts/engine-lab-camera-orbit-04.png" }
+  ];
+  for (const view of orbitViews) {
+    await page.mouse.move(512, 320);
+    await page.mouse.down({ button: "left" });
+    await page.mouse.move(512 + view.dx, 320 + view.dy, { steps: 12 });
+    await page.mouse.up({ button: "left" });
+    await page.waitForTimeout(140);
+    await page.screenshot({ path: view.file });
+  }
   await page.mouse.click(512, 320, { button: "middle" });
   await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === false);
   await page.keyboard.press("2");
@@ -758,11 +871,17 @@ try {
     window.__DRIVELLA_LAB__?.cameraMode === 1
     && window.__DRIVELLA_LAB__?.cameraFollowReady === true
   );
-  console.log("CHASE CAMERA PASS", JSON.stringify(await page.evaluate(() => ({
-    cameraMode: window.__DRIVELLA_LAB__?.cameraMode,
-    cameraModeLabel: window.__DRIVELLA_LAB__?.cameraModeLabel,
-    debugOrbitToggle: window.__DRIVELLA_LAB__?.cameraDebugMode === false
-  }))));
+  const debugOrbitToggle = await page.evaluate(
+    () => window.__DRIVELLA_LAB__?.cameraDebugMode === false
+  );
+  if (!debugOrbitToggle) throw new Error("Debug orbit camera did not return to follow mode.");
+  console.log("CHASE CAMERA SWEEP PASS", JSON.stringify({
+    followModes: cameraSweep,
+    debugOrbitViews: orbitViews.map(view => view.file),
+    debugOrbitToggle
+  }));
+
+
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
       legacyEffectsReady: state.legacyEffectsReady,
@@ -975,6 +1094,144 @@ try {
   await mkdir("artifacts", { recursive: true });
   await page.screenshot({ path: "artifacts/engine-lab-spatial-preview.png" });
   console.log("NATIVE GRAPHICS EFFECTS PASS", JSON.stringify({ initialEffects, reflectionTogglePass, restoredEffects }));
+
+  // Separate fresh-scene trials on the steepest non-tunnel uphill and downhill
+  // road samples. This closes the gap in the original flat-road-only acceleration test.
+  const gradeTrialResults = [];
+  for (const direction of ["uphill", "downhill"]) {
+    await page.goto("http://127.0.0.1:" + port + "/engine-lab/?gradeTest=" + direction, {
+      waitUntil: "load"
+    });
+    try {
+      await page.waitForFunction(() => window.__DRIVELLA_LAB__?.ready === true, null, { timeout: 120000 });
+      await page.waitForFunction(() =>
+        window.__DRIVELLA_LAB__?.vehicleReady === true
+        && window.__DRIVELLA_LAB__?.vehicleStableFrames >= 24
+        && window.__DRIVELLA_LAB__?.cameraFollowReady === true,
+        null,
+        { timeout: 120000 }
+      );
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => window.__DRIVELLA_LAB__ || null);
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-startup-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade trial did not initialize: " + JSON.stringify(diagnostic) + " · " + String(error));
+    }
+
+    const start = await sampleVehicle();
+    if (start.gradeMode !== direction
+        || !Number.isFinite(start.spawnSignedGrade)
+        || (direction === "uphill" ? start.spawnSignedGrade < 0.035 : start.spawnSignedGrade > -0.035)
+        || start.contacts !== 4) {
+      throw new Error(direction + " trial did not spawn on the requested road grade: " + JSON.stringify(start));
+    }
+
+    await page.locator("#renderCanvas").evaluate(canvas => {
+      canvas.tabIndex = 0;
+      canvas.focus();
+    });
+    const gradePhysicsStart = start.physicsTicks;
+    await page.keyboard.down("w");
+    try {
+      // Do not count wall-clock pauses as simulation time. CI may render at only 1 FPS,
+      // while Havok advances in bounded deterministic substeps.
+      await page.waitForFunction(({ baseline }) => {
+        const s = window.__DRIVELLA_LAB__;
+        return s?.vehiclePhysicsTicks >= baseline + 6
+          && s.vehicleParked === false
+          && s.vehicleDriveRequested >= 1500;
+      }, { baseline: gradePhysicsStart }, { timeout: 90000 });
+    } catch (error) {
+      const diagnostic = await sampleVehicle();
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-throttle-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade test never established sustained throttle: "
+        + JSON.stringify(diagnostic) + " · " + String(error));
+    }
+
+    const throttleActive = await sampleVehicle();
+    await page.waitForFunction(({ baseline }) =>
+      window.__DRIVELLA_LAB__?.vehiclePhysicsTicks >= baseline + 60,
+      { baseline: throttleActive.physicsTicks },
+      { timeout: 120000 }
+    );
+    const settled = await sampleVehicle();
+    if (settled.parked || settled.driveRequested < 1500 || settled.contacts !== 4) {
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-settle-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade vehicle did not settle with throttle and four contacts: "
+        + JSON.stringify(settled));
+    }
+
+    // The chassis naturally pitches to match a slope when released from its static
+    // parked pose. Measure pitch oscillation only after that expected alignment settles.
+    const samples = [];
+    let lastTicks = settled.physicsTicks;
+    for (let index = 0; index < 12; index += 1) {
+      await page.waitForFunction(({ baseline }) =>
+        window.__DRIVELLA_LAB__?.vehiclePhysicsTicks >= baseline + 15,
+        { baseline: lastTicks },
+        { timeout: 90000 }
+      );
+      const sample = await sampleVehicle();
+      samples.push(sample);
+      lastTicks = sample.physicsTicks;
+    }
+    await page.keyboard.up("w");
+    await page.waitForTimeout(200);
+
+    const pitches = samples.map(sample => sample.pitch);
+    const maxPitchRange = Math.max(...pitches) - Math.min(...pitches);
+    const maxPitchRate = Math.max(...samples.map(sample => Math.abs(sample.pitchRate)));
+    const minWheelContacts = Math.min(...samples.map(sample => sample.contacts));
+    const maxRoadDistance = Math.max(...samples.map(sample => sample.roadDistance ?? Infinity));
+    const peakSpeedKmh = Math.max(settled.speedKmh, ...samples.map(sample => sample.speedKmh));
+    const peakForwardSpeed = Math.max(settled.forwardSpeed, ...samples.map(sample => sample.forwardSpeed));
+    const maxDriveRequested = Math.max(settled.driveRequested, ...samples.map(sample => sample.driveRequested));
+    const maxRearLongitudinalForce = Math.max(settled.rearLongitudinalForce, ...samples.map(sample => sample.rearLongitudinalForce));
+    const maxTotalLongitudinalForce = Math.max(settled.totalLongitudinalForce, ...samples.map(sample => sample.totalLongitudinalForce));
+    const minTotalSpringLoad = Math.min(settled.totalSpringLoad, ...samples.map(sample => sample.totalSpringLoad));
+    const result = {
+      direction,
+      signedGrade: start.spawnSignedGrade,
+      physicsTicks: { start: gradePhysicsStart, throttleActive: throttleActive.physicsTicks, settled: settled.physicsTicks, final: lastTicks },
+      settledPitch: settled.pitch,
+      minWheelContacts,
+      maxPitchRange,
+      maxPitchRate,
+      maxRoadDistance,
+      peakSpeedKmh,
+      peakForwardSpeed,
+      maxDriveRequested,
+      maxRearLongitudinalForce,
+      maxTotalLongitudinalForce,
+      minTotalSpringLoad,
+      samples: samples.map(sample => ({
+        physicsTicks: sample.physicsTicks,
+        speedKmh: sample.speedKmh,
+        forwardSpeed: sample.forwardSpeed,
+        pitch: sample.pitch,
+        pitchRate: sample.pitchRate,
+        contacts: sample.contacts,
+        driveRequested: sample.driveRequested,
+        rearLongitudinalForce: sample.rearLongitudinalForce,
+        totalLongitudinalForce: sample.totalLongitudinalForce,
+        totalSpringLoad: sample.totalSpringLoad,
+        roadDistance: sample.roadDistance
+      }))
+    };
+    if (minWheelContacts !== 4
+        || maxPitchRange > 0.12
+        || maxPitchRate > 1.25
+        || maxRoadDistance > 7
+        || maxDriveRequested < 1500
+        || maxRearLongitudinalForce < 1000
+        || minTotalSpringLoad <= 0
+        || peakSpeedKmh < 1.5
+        || peakForwardSpeed < 0.5) {
+      await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-failure.png" }).catch(() => {});
+      throw new Error(direction + " grade acceleration stability failed: " + JSON.stringify(result));
+    }
+    gradeTrialResults.push(result);
+  }
+  console.log("UPHILL / DOWNHILL VEHICLE STABILITY PASS", JSON.stringify(gradeTrialResults));
   console.log("ENGINE LAB PASS", JSON.stringify(state));
   console.log("VEHICLE HANDLING ACCEPTANCE DATA",JSON.stringify(handlingSamples));
   console.log("RUNTIME NETWORK PASS: same-origin requests only.");

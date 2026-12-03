@@ -12,6 +12,8 @@ on:
       - 'engine-lab/sw.js'
       - 'tools/run-engine-lab-smoke.mjs'
       - 'tools/test-spatial-chunks.mjs'
+      - 'tools/test-camera-collision.mjs'
+      - 'tools/test-road-grade-candidates.mjs'
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-neon-palette.mjs'
       - 'tools/test-road-curbs.mjs'
@@ -26,6 +28,8 @@ on:
       - 'engine-lab/**'
       - 'tools/run-engine-lab-smoke.mjs'
       - 'tools/test-spatial-chunks.mjs'
+      - 'tools/test-camera-collision.mjs'
+      - 'tools/test-road-grade-candidates.mjs'
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
@@ -53,6 +57,10 @@ jobs:
           node-version: 22
       - name: Verify symmetric XYZ chunk coverage
         run: node tools/test-spatial-chunks.mjs
+      - name: Verify chase camera obstruction handling
+        run: node tools/test-camera-collision.mjs
+      - name: Verify non-tunnel uphill and downhill test samples
+        run: node tools/test-road-grade-candidates.mjs
       - name: Verify hue-preserving neon object palette
         run: node tools/test-neon-palette.mjs
       - name: Verify crisp white road markings and separate neon fence geometry
@@ -75,6 +83,44 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Verify browser startup, Havok collision and network isolation
         run: node tools/run-engine-lab-smoke.mjs
+      - name: Package runnable branch preview
+        if: success()
+        run: |
+          cat > PREVIEW-README.txt <<'EOF'
+          DRIVELLA ENGINE-LAB BRANCH PREVIEW
+
+          This archive contains the PR branch, including the already-built Babylon.js bundle
+          and Havok WASM runtime. It does not publish or modify the live GitHub Pages site.
+
+          WINDOWS:
+          1. Extract the complete archive to a folder.
+          2. Double-click START-PREVIEW.bat.
+          3. Open http://127.0.0.1:8000/engine-lab/ if the browser did not open automatically.
+          4. Keep the server console window open while testing. Press Ctrl+C there to stop it.
+
+          Python 3 is required for the local static server. If port 8000 is already occupied,
+          stop the other local server or edit the port in START-PREVIEW.bat.
+
+          Use Chrome/Chromium. To avoid stale service-worker cache, test in an Incognito window
+          on the first launch. This preview is the unmerged feature branch, not main.
+          EOF
+          cat > START-PREVIEW.bat <<'EOF'
+          @echo off
+          setlocal
+          cd /d "%~dp0"
+          where py >nul 2>nul
+          if errorlevel 1 (
+            echo Python 3 launcher "py" was not found. Install Python 3 and try again.
+            pause
+            exit /b 1
+          )
+          start "DRIVELLA Preview Server" cmd /k "py -m http.server 8000 --bind 127.0.0.1"
+          timeout /t 2 /nobreak >nul
+          start "" "http://127.0.0.1:8000/engine-lab/"
+          EOF
+          mkdir -p artifacts
+          zip -qr artifacts/drivella-engine-lab-preview.zip . -x ".git/*" "node_modules/*" "artifacts/*" ".github/*"
+          rm PREVIEW-README.txt START-PREVIEW.bat
       - name: Upload spatial world preview
         if: always()
         uses: actions/upload-artifact@v4
