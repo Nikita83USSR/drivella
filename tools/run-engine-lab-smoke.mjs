@@ -522,6 +522,16 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#fxPanel")?.getAttribute("aria-hidden") === "true"
   );
+  // Restore the standard close-chase camera before downstream smoke assertions.
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => {
+    const cameraState = window.__DRIVELLA_LAB__;
+    return cameraState?.cameraMode === 1
+      && cameraState.cameraModeLabel === "CLOSE CHASE"
+      && cameraState.cameraFollowReady === true
+      && cameraState.cameraFollowFinite === true;
+  });
+  await page.waitForTimeout(180);
   console.log("RENDER FX A-B PASS", JSON.stringify({
     captured: ["baseline-wide", ...fxScenarios.map(scenario => scenario.name)],
     restoredInitialFxState: fxDefaults
