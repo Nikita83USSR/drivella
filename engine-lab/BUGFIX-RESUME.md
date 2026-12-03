@@ -70,8 +70,12 @@ Next surface investigation:
   2. wait for 60 physics ticks for normal incline alignment to settle;
   3. collect 12 samples, 15 physics ticks apart;
   4. measure pitch variation only after settling, along with wheel contacts, signed forward speed, drive force, spring support and road distance.
-- Treat the hill fix as **not yet verified** until the new Chromium/Havok run reports `UPHILL / DOWNHILL VEHICLE STABILITY PASS` for both directions.
-- Do not loosen test thresholds merely to get a green workflow. If it fails, inspect the detailed JSON and failure screenshot.
+- Latest successful Chromium/Havok run: 2026-12-03, workflow run `47075290494`, tested head `f7309f719338ab8304c051184cdac2b18b6f69e7`.
+- Both trials reported `UPHILL / DOWNHILL VEHICLE STABILITY PASS` on approximately +20% and -20% grades.
+- Uphill: four wheel contacts throughout; post-settle pitch range 0.034 rad; maximum pitch rate 0.1422 rad/s; max road distance 5.627 m; peak speed 51.5 km/h; positive drive and spring support throughout.
+- Downhill: four wheel contacts throughout; post-settle pitch range 0.0102 rad; maximum pitch rate 0.1365 rad/s; max road distance 5.749 m; peak speed 92.9 km/h under sustained throttle; positive drive and spring support throughout.
+- The incline test is **automatically verified** for this deterministic CI scenario. Retain the thresholds and inspect manual driving behavior on the target machine before calling the issue fully accepted.
+- Do not loosen test thresholds merely to get a green workflow. If a future run fails, inspect its detailed JSON and failure screenshot.
 
 ## Browser diagnostics
 
@@ -100,9 +104,12 @@ At the start of a new session:
 
 - [ ] General terrain / surface transparency reproduced at a meaningful steep or overlapping world location and root cause identified.
 - [ ] Surface fix validated with browser captures from multiple angles and no regression to tunnel interiors.
-- [ ] Uphill trial passes with four wheel contacts, stable pitch after settling, positive forward speed and no excessive road departure.
-- [ ] Downhill trial passes with the same checks.
-- [ ] Full engine-foundation workflow and Chromium/Havok smoke pass on the final branch head.
+- [x] Uphill trial passes in Chromium/Havok on a +20% non-tunnel road grade (four contacts, stable post-settle pitch, positive drive, acceptable road distance).
+- [x] Downhill trial passes in Chromium/Havok on a -20% non-tunnel road grade with the same checks.
+- [x] Full engine-foundation workflow and Chromium/Havok smoke passed on head `f7309f7` (workflow `47075290494`). A follow-up run is required after the preview-packaging workflow change.
+- [ ] General terrain / surface transparency reproduced at a meaningful steep or overlapping world location and root cause identified.
+- [ ] Surface fix validated with browser captures from multiple angles and no regression to tunnel interiors.
+- [ ] User manually accepts camera and vehicle behavior from the downloadable branch preview.
 - [ ] Only after both bugs pass: make `engine-lab/` primary, expose legacy DRIVELLA from the main menu, then begin staged procedural-road work.
 
 ## Last known progress
@@ -112,4 +119,9 @@ At the start of a new session:
 - Rebound damping cap is implemented and covered by unit tests.
 - Global two-sided terrain experiment was reverted to preserve tunnel rendering.
 - Transparent-effect A/B and multi-angle captures are automated.
-- The grade test is being converted from wall-time sampling to deterministic Havok-step sampling. Check the latest CI run before continuing.
+- Deterministic Havok-step slope tests now pass in both directions on approximately 20% inclines; see run `47075290494` and the metrics above.
+- The same workflow passed browser startup, Havok collision, all four chase-camera modes, multi-angle debug-orbit captures, effect toggles and same-origin network isolation.
+- PR #7 remains open and draft; `main` and the live GitHub Pages site are unchanged.
+- A subsequent CI workflow change (commit `51a84bc`) packages the built PR branch as `drivella-engine-lab-preview.zip` and includes Windows local-server launch instructions. Verify the new run succeeds and that the artifact contains the ZIP before sending the user its link.
+- The remaining technical blocker is the general surface-transparency symptom: current camera fixes handle camera obstruction/mode reset, but the original material/geometry overlap issue is not yet isolated or proven fixed.
+- Next: verify artifact packaging, let the user manually test this unmerged preview, then continue targeted terrain/water/tunnel depth diagnostics.
