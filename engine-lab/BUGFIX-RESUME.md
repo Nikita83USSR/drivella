@@ -54,5 +54,9 @@ At the start of any new session, read this file first, fetch the current head of
 
 ## Progress log
 
-- 2026-12-03: baseline inspected; branch created; no game source changes applied yet.
-- Next: implement camera obstruction independently, then validate; investigate other render/depth causes if the user's visual symptom remains.
+- 2026-12-03: baseline inspected; work branch created from main commit `6518dd4`.
+- 2026-12-03: added `CameraCollision.mjs`; `main.js` now raycasts from the vehicle to the desired chase-camera position, ignores the vehicle collider, moves inward immediately on obstruction and eases outward after clearance.
+- 2026-12-03: added `tools/test-camera-collision.mjs` and wired it into the engine-foundation workflow.
+- 2026-12-03: capped rebound damping at 65% of current spring compression load; updated `tools/test-vehicle-controller.mjs` to require positive support under fast rebound without changing compression damping.
+- Validation pending: open a draft PR to trigger the engine-foundation build, unit tests and Playwright smoke/vehicle checks. No browser visual confirmation yet.
+- Important: the rendering fix currently addresses camera penetration into one-sided terrain/tunnel geometry. If the reported multi-surface / horizon transparency persists, continue with controlled isolation of camera-parented alpha effects, water, SSAO/Glow, coincident geometry and depth precision. Do not treat this patch as proof that all Z-fighting is solved.
