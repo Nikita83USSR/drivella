@@ -1129,11 +1129,6 @@ try {
       canvas.tabIndex = 0;
       canvas.focus();
     });
-    await page.locator("#renderCanvas").evaluate(canvas => {
-      canvas.tabIndex = 0;
-      canvas.focus();
-    });
-    const gradePhysicsStart = start.physicsTicks;
     const gradePhysicsStart = start.physicsTicks;
     await page.keyboard.down("w");
     try {
