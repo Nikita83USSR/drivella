@@ -59,10 +59,22 @@ assert.ok(mainSource.includes(
 assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = true;"),
   "The terrain must remain an exterior-only opaque surface; camera clipping must be solved by collision.");
 
-console.log("CHASE CAMERA COLLISION PASS", JSON.stringify({
+const minDepthMatch = mainSource.match(/camera\\.minZ\\s*=\\s*([0-9.]+);/);
+const maxDepthMatch = mainSource.match(/camera\\.maxZ\\s*=\\s*([0-9.]+);/);
+assert.ok(minDepthMatch && maxDepthMatch,
+  "The engine camera must declare an explicit near/far depth range.");
+const minDepth = Number(minDepthMatch[1]);
+const maxDepth = Number(maxDepthMatch[1]);
+assert.equal(minDepth, 0.5, "The near plane must preserve close hood/chase camera geometry.");
+assert.equal(maxDepth, 1800, "The far plane must include the streamed world, debug orbit and horizon disc.");
+assert.ok(maxDepth / minDepth <= 3600,
+  "The depth range must avoid the unnecessarily large default far-plane ratio.");
+
+console.log("CHASE CAMERA / DEPTH RANGE PASS", JSON.stringify({
   blockedDistance: 4.25,
   closeObstacleDistance: 0.05,
   offRayAndOutOfSegmentHitsRejected: true,
   ignoresVehicleCollider: true,
-  terrainBackfaceCullingPreserved: true
+  terrainBackfaceCullingPreserved: true,
+  cameraDepthRange: { minZ: minDepth, maxZ: maxDepth, ratio: maxDepth / minDepth }
 }));
