@@ -56,6 +56,26 @@ assert.ok(
 assert.ok(mainSource.includes(
   'import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult.js";'
 ), "The chase camera must use Babylon's PhysicsRaycastResult.");
+
+const modeStart = mainSource.indexOf("function setCameraMode(");
+const debugStart = mainSource.indexOf("function toggleDebugCamera(", modeStart);
+const followResetStart = mainSource.indexOf("function resetFollowCameraState(");
+assert.ok(modeStart >= 0 && debugStart > modeStart && followResetStart >= 0,
+  "Camera mode and debug transitions must expose a dedicated follow-state reset.");
+const modeBlock = mainSource.slice(modeStart, debugStart);
+const debugEnd = mainSource.indexOf("\nfunction updateFollowCamera(", debugStart);
+const debugBlock = mainSource.slice(debugStart, debugEnd);
+const resetBlock = mainSource.slice(followResetStart, modeStart);
+assert.ok(modeBlock.includes("resetFollowCameraState()"),
+  "Switching follow-camera modes must not interpolate the camera through the vehicle.");
+assert.ok(debugBlock.includes("if (wasDebugCamera) resetFollowCameraState()"),
+  "Leaving free debug orbit must rebuild the follow-camera ray from the current vehicle pose.");
+assert.ok(
+  resetBlock.includes("followCameraPosition = null;")
+    && resetBlock.includes("followCameraTarget = null;")
+    && resetBlock.includes("followCameraClearanceDistance = NaN;")
+    && resetBlock.includes("labState.cameraFollowReady = false;"),
+  "Resetting camera state must discard stale position, target and collision clearance.");
 assert.ok(mainSource.includes("terrainMaterial.backFaceCulling = true;"),
   "The terrain must remain an exterior-only opaque surface; camera clipping must be solved by collision.");
 
