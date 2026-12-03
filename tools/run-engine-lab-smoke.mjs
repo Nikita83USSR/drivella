@@ -796,10 +796,14 @@ try {
     window.__DRIVELLA_LAB__?.cameraMode === 1
     && window.__DRIVELLA_LAB__?.cameraFollowReady === true
   );
+  const debugOrbitToggle = await page.evaluate(
+    () => window.__DRIVELLA_LAB__?.cameraDebugMode === false
+  );
+  if (!debugOrbitToggle) throw new Error("Debug orbit camera did not return to follow mode.");
   console.log("CHASE CAMERA SWEEP PASS", JSON.stringify({
     followModes: cameraSweep,
     debugOrbitViews: orbitViews.map(view => view.file),
-    debugOrbitToggle: window.__DRIVELLA_LAB__?.cameraDebugMode === false
+    debugOrbitToggle
   }));
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
