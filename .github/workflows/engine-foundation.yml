@@ -13,6 +13,7 @@ on:
       - 'tools/run-engine-lab-smoke.mjs'
       - 'tools/test-spatial-chunks.mjs'
       - 'tools/test-camera-collision.mjs'
+      - 'tools/test-road-grade-candidates.mjs'
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-neon-palette.mjs'
       - 'tools/test-road-curbs.mjs'
@@ -28,6 +29,7 @@ on:
       - 'tools/run-engine-lab-smoke.mjs'
       - 'tools/test-spatial-chunks.mjs'
       - 'tools/test-camera-collision.mjs'
+      - 'tools/test-road-grade-candidates.mjs'
       - 'tools/test-vehicle-controller.mjs'
       - 'tools/test-road-curbs.mjs'
       - 'tools/test-road-grid-mask.mjs'
@@ -57,6 +59,8 @@ jobs:
         run: node tools/test-spatial-chunks.mjs
       - name: Verify chase camera obstruction handling
         run: node tools/test-camera-collision.mjs
+      - name: Verify non-tunnel uphill and downhill test samples
+        run: node tools/test-road-grade-candidates.mjs
       - name: Verify hue-preserving neon object palette
         run: node tools/test-neon-palette.mjs
       - name: Verify crisp white road markings and separate neon fence geometry
