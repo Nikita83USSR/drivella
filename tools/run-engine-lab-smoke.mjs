@@ -774,42 +774,6 @@ try {
     await page.screenshot({ path: "artifacts/engine-lab-follow-camera-" + mode.name + ".png" });
   }
 
-  // Debug orbit is separate from follow cameras. Capture several oblique terrain/road/mountain/tunnel views.
-  await page.mouse.click(512, 320, { button: "middle" });
-  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === true);
-  await page.waitForTimeout(120);
-  await page.screenshot({ path: "artifacts/engine-lab-camera-orbit-00.png" });
-  const orbitViews = [
-    { dx: 240, dy: 70, file: "artifacts/engine-lab-camera-orbit-01.png" },
-    { dx: 280, dy: -130, file: "artifacts/engine-lab-camera-orbit-02.png" },
-    { dx: -320, dy: 80, file: "artifacts/engine-lab-camera-orbit-03.png" },
-    { dx: -220, dy: -100, file: "artifacts/engine-lab-camera-orbit-04.png" }
-  ];
-  for (const view of orbitViews) {
-    await page.mouse.move(512, 320);
-    await page.mouse.down({ button: "left" });
-    await page.mouse.move(512 + view.dx, 320 + view.dy, { steps: 12 });
-    await page.mouse.up({ button: "left" });
-    await page.waitForTimeout(140);
-    await page.screenshot({ path: view.file });
-  }
-  await page.mouse.click(512, 320, { button: "middle" });
-  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === false);
-  await page.keyboard.press("2");
-  await page.waitForFunction(() =>
-    window.__DRIVELLA_LAB__?.cameraMode === 1
-    && window.__DRIVELLA_LAB__?.cameraFollowReady === true
-  );
-  const debugOrbitToggle = await page.evaluate(
-    () => window.__DRIVELLA_LAB__?.cameraDebugMode === false
-  );
-  if (!debugOrbitToggle) throw new Error("Debug orbit camera did not return to follow mode.");
-  console.log("CHASE CAMERA SWEEP PASS", JSON.stringify({
-    followModes: cameraSweep,
-    debugOrbitViews: orbitViews.map(view => view.file),
-    debugOrbitToggle
-  }));
-
   // Controlled A/B render captures: keep the scene, vehicle pose and camera fixed,
   // then disable one visual layer at a time. Restore the exact initial checkbox state
   // after every capture so this diagnostic never changes the player's saved setup.
@@ -869,6 +833,43 @@ try {
     captured: ["baseline-wide", ...fxScenarios.map(scenario => scenario.name)],
     restoredInitialFxState: fxDefaults
   }));
+
+  // Debug orbit is separate from follow cameras. Capture several oblique terrain/road/mountain/tunnel views.
+  await page.mouse.click(512, 320, { button: "middle" });
+  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === true);
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: "artifacts/engine-lab-camera-orbit-00.png" });
+  const orbitViews = [
+    { dx: 240, dy: 70, file: "artifacts/engine-lab-camera-orbit-01.png" },
+    { dx: 280, dy: -130, file: "artifacts/engine-lab-camera-orbit-02.png" },
+    { dx: -320, dy: 80, file: "artifacts/engine-lab-camera-orbit-03.png" },
+    { dx: -220, dy: -100, file: "artifacts/engine-lab-camera-orbit-04.png" }
+  ];
+  for (const view of orbitViews) {
+    await page.mouse.move(512, 320);
+    await page.mouse.down({ button: "left" });
+    await page.mouse.move(512 + view.dx, 320 + view.dy, { steps: 12 });
+    await page.mouse.up({ button: "left" });
+    await page.waitForTimeout(140);
+    await page.screenshot({ path: view.file });
+  }
+  await page.mouse.click(512, 320, { button: "middle" });
+  await page.waitForFunction(() => window.__DRIVELLA_LAB__?.cameraDebugMode === false);
+  await page.keyboard.press("2");
+  await page.waitForFunction(() =>
+    window.__DRIVELLA_LAB__?.cameraMode === 1
+    && window.__DRIVELLA_LAB__?.cameraFollowReady === true
+  );
+  const debugOrbitToggle = await page.evaluate(
+    () => window.__DRIVELLA_LAB__?.cameraDebugMode === false
+  );
+  if (!debugOrbitToggle) throw new Error("Debug orbit camera did not return to follow mode.");
+  console.log("CHASE CAMERA SWEEP PASS", JSON.stringify({
+    followModes: cameraSweep,
+    debugOrbitViews: orbitViews.map(view => view.file),
+    debugOrbitToggle
+  }));
+
 
   if (!state.legacyEffectsReady || state.roadCurbChunks < 1) {
     throw new Error("Legacy FX or neon kerbs did not initialize in the scene: " + JSON.stringify({
