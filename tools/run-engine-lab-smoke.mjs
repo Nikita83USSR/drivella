@@ -1133,8 +1133,8 @@ try {
       canvas.tabIndex = 0;
       canvas.focus();
     });
-    const physicsStart = start.physicsTicks;
-    const physicsStart = start.physicsTicks;
+    const gradePhysicsStart = start.physicsTicks;
+    const gradePhysicsStart = start.physicsTicks;
     await page.keyboard.down("w");
     try {
       // Do not count wall-clock pauses as simulation time. CI may render at only 1 FPS,
@@ -1144,7 +1144,7 @@ try {
         return s?.vehiclePhysicsTicks >= baseline + 6
           && s.vehicleParked === false
           && s.vehicleDriveRequested >= 1500;
-      }, { baseline: physicsStart }, { timeout: 90000 });
+      }, { baseline: gradePhysicsStart }, { timeout: 90000 });
     } catch (error) {
       const diagnostic = await sampleVehicle();
       await page.screenshot({ path: "artifacts/engine-lab-" + direction + "-grade-throttle-failure.png" }).catch(() => {});
@@ -1196,7 +1196,7 @@ try {
     const result = {
       direction,
       signedGrade: start.spawnSignedGrade,
-      physicsTicks: { start: physicsStart, throttleActive: throttleActive.physicsTicks, settled: settled.physicsTicks, final: lastTicks },
+      physicsTicks: { start: gradePhysicsStart, throttleActive: throttleActive.physicsTicks, settled: settled.physicsTicks, final: lastTicks },
       settledPitch: settled.pitch,
       minWheelContacts,
       maxPitchRange,
