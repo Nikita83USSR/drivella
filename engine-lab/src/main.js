@@ -618,6 +618,11 @@ function createEnvironment(scene) {
   camera.wheelPrecision = 34;
   camera.panningSensibility = 75;
   camera.inertia = 0.78;
+  // The streamed world radius is 420 units; debug orbit and the camera-parented horizon disc
+  // stay inside 1800 units. A tighter clip range improves distant depth precision and reduces
+  // Z-fighting where multiple terrain/road layers meet at shallow viewing angles.
+  camera.minZ = 0.5;
+  camera.maxZ = 1800;
   scene.activeCamera = camera;
 
   const neonGlow = new GlowLayer("drivella-neon-glow", scene, { blurKernelSize: 18 });
